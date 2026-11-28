@@ -13,12 +13,11 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: true
+# Two jobs, as GitHub's template: with upload and deploy in one job, deploy-pages often looked for the artifact a
+# second after the upload and did not find it ("No artifacts named github-pages", 2026-11-28, three times).
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Site without tests and tooling, script URLs stamped with the commit
@@ -37,5 +36,12 @@ jobs:
           grep -q "worklet.js?v=$v" _site/instruments/v34head/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
