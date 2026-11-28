@@ -10,11 +10,14 @@
 //
 // `output` is the AudioNode the instrument sends to `audio.destination`; the recorder taps it too.
 
-const W = 1080, H = 1920;           // the clip's frame
-const CAPTION = 170;                // the band at the bottom: title and address
+// 720×1280, composed 30 times a second: 1080×1920 with a blur filter each frame made phones stutter (2026-11-28)
+const W = 720, H = 1280;            // the clip's frame
+const U = W / 1080;                 // sizes below are for a 1080 px wide frame
+const FPS = 30;
+const CAPTION = Math.round(170 * U); // the band at the bottom: title and address
 const SITE = '123automate.it/pocket-instruments';
-const FACE = 380;                   // the camera circle's diameter
-const BAR = 12;                     // edge bars' thickness
+const FACE = Math.round(380 * U);   // the camera circle's diameter
+const BAR = Math.round(12 * U);     // edge bars' thickness
 const MIMES = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4',
   'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm',
@@ -92,6 +95,10 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
   const frame = document.createElement('canvas');
   frame.width = W; frame.height = H;
   const g = frame.getContext('2d');
+  // the margins' blur: the instrument shrunk to 27×48 and stretched back (a filter is too slow on phones)
+  const tiny = document.createElement('canvas');
+  tiny.width = 27; tiny.height = 48;
+  const tg = tiny.getContext('2d');
   let camStream = null, rec = null, raf = 0, t0 = 0, timer = 0;
   const api = { lastFile: null, mime };
 
@@ -125,23 +132,24 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
     g.fillRect(0, 0, W, H);
     const aw = W, ah = H - CAPTION;
     // a phone screen is narrower than 9:16: the margins get a blurred, darkened copy of the instrument
-    const c = Math.max(aw / canvas.width, ah / canvas.height);
-    g.filter = 'blur(40px) brightness(0.45)';
-    g.drawImage(canvas, (aw - canvas.width * c) / 2, (ah - canvas.height * c) / 2, canvas.width * c, canvas.height * c);
-    g.filter = 'none';
+    tg.drawImage(canvas, 0, 0, tiny.width, tiny.height);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(tiny, 0, 0, aw, ah);
+    g.fillStyle = '#000000a0';
+    g.fillRect(0, 0, aw, ah);
     const k = Math.min(aw / canvas.width, ah / canvas.height);
     const dw = canvas.width * k, dh = canvas.height * k;
     g.drawImage(canvas, (aw - dw) / 2, (ah - dh) / 2, dw, dh);
 
     if (camStream && face.videoWidth) {
-      const x = W - FACE / 2 - 48, y = FACE / 2 + 48, r = FACE / 2;
+      const x = W - FACE / 2 - 48 * U, y = FACE / 2 + 48 * U, r = FACE / 2;
       const side = Math.min(face.videoWidth, face.videoHeight);
       g.save();
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
       g.translate(x + r, y - r); g.scale(-1, 1);   // a mirror, as the player sees themselves
       g.drawImage(face, (face.videoWidth - side) / 2, (face.videoHeight - side) / 2, side, side, 0, 0, FACE, FACE);
       g.restore();
-      g.lineWidth = 8; g.strokeStyle = '#fff';
+      g.lineWidth = 8 * U; g.strokeStyle = '#fff';
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
     } else {
       edgeBars();
@@ -151,11 +159,11 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
     g.fillRect(0, H - CAPTION, W, CAPTION);
     g.fillStyle = '#fff';
     g.textAlign = 'center';
-    g.font = '600 64px system-ui, sans-serif';
-    g.fillText(title, W / 2, H - CAPTION + 78);
+    g.font = `600 ${64 * U}px system-ui, sans-serif`;
+    g.fillText(title, W / 2, H - CAPTION + 78 * U);
     g.fillStyle = '#fffa';
-    g.font = '40px system-ui, sans-serif';
-    g.fillText(SITE, W / 2, H - 36);
+    g.font = `${40 * U}px system-ui, sans-serif`;
+    g.fillText(SITE, W / 2, H - 36 * U);
     sense.decay();
   }
 
@@ -179,22 +187,25 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
     g.fillRect(W / 2 - sh, 0, sh * 2, BAR);
   }
 
-  function loop() {
+  let next = 0;
+  function loop(now = performance.now()) {
+    raf = requestAnimationFrame(loop);
+    if (now < next) return;  // compose at FPS, not at the screen's 60 or 120 Hz
+    next = Math.max(next + 1000 / FPS, now - 1000 / FPS);
     draw();
     const p = (performance.now() - t0) / (seconds * 1000);
     recBtn.style.setProperty('--p', `${Math.min(1, p)}turn`);
-    raf = requestAnimationFrame(loop);
   }
 
   function start() {
     const dest = audio.createMediaStreamDestination();
     output.connect(dest);
     const stream = new MediaStream([
-      ...frame.captureStream(30).getVideoTracks(),
+      ...frame.captureStream(FPS).getVideoTracks(),
       ...dest.stream.getAudioTracks(),
     ]);
     const chunks = [];
-    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6 });
+    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4e6 });
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
       cancelAnimationFrame(raf);
@@ -210,8 +221,9 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
       sheet(api.lastFile);
     };
     t0 = performance.now();
+    next = 0;
     draw();
-    rec.start(250);
+    rec.start(1000);
     recBtn.classList.add('on');
     recBtn.setAttribute('aria-label', 'Stop recording');
     loop();

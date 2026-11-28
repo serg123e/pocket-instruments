@@ -41,8 +41,9 @@ const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // nul
 
 - `output`: the AudioNode the instrument sends to `audio.destination`; the recorder taps it with a
   `MediaStreamAudioDestinationNode` while recording.
-- The clip is 1080×1920 at 30 fps: the instrument's canvas fitted above a 170 px caption (title +
-  `123automate.it/pocket-instruments`), its margins a blurred copy. MP4 (H.264/AAC) where the browser records
+- The clip is 720×1280, composed 30 times a second (1080×1920 with a per-frame blur filter stuttered on a
+  phone, 2026-11-28): the instrument's canvas fitted above a caption (title + `123automate.it/pocket-instruments`),
+  its margins the instrument shrunk to 27×48 and stretched back, darkened (no canvas filter: too slow). MP4 (H.264/AAC) where the browser records
   it (Chrome, Safari), else WebM. 15 s at most; ● again stops sooner. Then a sheet: Share (Web Share with
   the file, where `navigator.canShare` allows), Save, Close.
 - Edge bars without the camera: left = tilt toward/away (beta), bottom = tilt left/right (gamma), both from
@@ -56,5 +57,5 @@ const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // nul
 npm i && npm test     # headless Chrome (/usr/bin/google-chrome or $CHROME), fake camera
 ```
 
-`test/clip.mjs` records 2 s of the demo and checks a 1080×1920 video with sound; it writes composed frames to
+`test/clip.mjs` records 2 s of the demo and checks a 720×1280 video with sound; it writes composed frames to
 `test/out/` (git-ignored) to look at. Sensors and the share sheet need a real phone over https.

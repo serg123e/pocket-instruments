@@ -1,5 +1,5 @@
 // Records a 2 s clip of frame/demo.html in headless Chrome with a fake camera and checks the file:
-// a video of 1080×1920 with sound. Saves one composed frame to test/out/frame-*.png to look at.
+// a video of 720×1280 with sound. Saves one composed frame to test/out/frame-*.png to look at.
 //   node test/clip.mjs          (needs playwright-core: npm i; Chrome at /usr/bin/google-chrome or $CHROME)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -60,7 +60,7 @@ try {
   console.log('     ', file);
   check(file.size > 20000, 'the clip has data');
   check(/^video\//.test(file.type), 'it is a video');
-  check(file.w === 1080 && file.h === 1920, 'it is 1080×1920');
+  check(file.w === 720 && file.h === 1280, 'it is 720×1280');
   const sound = await page.evaluate(async () => {
     // decode the clip's sound: it must not be silence
     const buf = await window.clip.lastFile.arrayBuffer();
