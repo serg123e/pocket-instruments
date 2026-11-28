@@ -84,9 +84,10 @@ function release(id, note) {
 
 /**
  * A room's echo, made here (no recording of someone's hall): stereo noise dying away, the highs sooner than the lows,
- * after a few early reflections. ROOM_S long, ROOM_RT seconds to fall 60 dB; ROOM_WET of it under the dry sound.
+ * after a few early reflections. ROOM_S long, ROOM_RT seconds to fall 60 dB. ROOM_WET 0.9 puts the steady echo ~8 dB
+ * under the dry sound: the browser's ConvolverNode normalises the impulse, and at 0.32 it was 17 dB under, unheard.
  */
-const ROOM_S = 2.6, ROOM_RT = 1.9, ROOM_PRE_S = 0.012, ROOM_WET = 0.32;
+const ROOM_S = 2.6, ROOM_RT = 1.9, ROOM_PRE_S = 0.012, ROOM_WET = 0.9;
 const ROOM_EARLY = [[0.011, 0.5], [0.019, 0.35], [0.027, 0.3], [0.041, 0.22], [0.053, 0.18]];
 function room(ctx) {
   const sr = ctx.sampleRate, n = Math.round(ROOM_S * sr), buf = ctx.createBuffer(2, n, sr);

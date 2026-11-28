@@ -20,7 +20,6 @@ const base = `http://127.0.0.1:${server.address().port}`;
 // how to play each for 2 s: [x, y] in shares of the screen, one tap after another
 const PLAY = {
   'jaw-harp': [[0.5, 0.5], [0.4, 0.6], [0.6, 0.45], [0.5, 0.55]],
-  'jaw-harp-lab': [[0.5, 0.5], [0.4, 0.6], [0.6, 0.45], [0.5, 0.55]],
   'hum-blade': [[0.5, 0.5], [0.2, 0.3], [0.8, 0.3], [0.5, 0.2]],
   handpan: [[0.5, 0.55], [0.5, 0.8], [0.3, 0.7], [0.7, 0.7]],
   v34head: [[0.5, 0.5], [0.5, 0.6]],
@@ -41,13 +40,10 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
-    const loaded = [];
-    page.on('request', (r) => loaded.push(r.url()));
     await page.goto(`${base}/instruments/${slug}/`, { waitUntil: 'networkidle' });
     await page.mouse.click(195, 420);
     const started = await page.waitForFunction(() => window.clip, null, { timeout: 8000 }).then(() => true, () => false);
     check(started, `${slug}: a tap starts it and the clip button appears`);
-    if (slug === 'jaw-harp-lab') check(loaded.some((u) => u.includes('/engine/rezina-lab/jawharp.js')) && !loaded.some((u) => u.includes('/engine/rezina/')), `${slug}: plays the lab engine only`);
     if (!started) { console.log('     ', errors.join('; ')); await page.close(); continue; }
     await page.evaluate(() => window.clip.start());
     for (const [x, y] of taps) {

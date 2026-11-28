@@ -86,7 +86,14 @@ export const throatOf = (flow) => Math.min(1, 0.4 + 0.6 * Math.abs(flow) / 0.3);
 /** The soft palate lets air into the nose when the tongue goes back and up. */
 export const velumOf = (tonguePos, tongueH) => Math.min(1, Math.max(0, ((1 - tonguePos) * tongueH - 0.35) / 0.4));
 /** Lips from the phone's lift: flat = open, upright = nearly closed. */
-export const lipsOf = (tiltY) => 0.8 - 0.6 * Math.min(1, Math.max(0, tiltY));
+/**
+ * The lips from the phone's lie (`tiltY`: 0 flat … 1 upright): flat opens them, upright nearly closes them. The cat's
+ * purr the other way round (`upside`; owner, 2026-11-28): lying, the mouth is shut and it purrs; held up, it opens.
+ */
+export const lipsOf = (tiltY, upside = false) => {
+  const y = Math.min(1, Math.max(0, tiltY));
+  return upside ? 0.2 + 0.6 * y : 0.8 - 0.6 * y;
+};
 /**
  * The tip of the tongue from the phone's sideways jolts (`sway`, −1 … 1: left … right). At rest it is in:
  * the tongue looks and sounds as without it. A jolt to either side sends it out toward the teeth, and it
@@ -107,6 +114,15 @@ export const tipShare = (tiltX) => Math.min(1, Math.max(0, tiltX / TIP_FULL));
 export const breathShare = (tiltX) => Math.min(1, Math.max(0, (TREMOR_BOTH + TREMOR_FADE - tiltX) / TREMOR_FADE));
 export const breathOf = (tiltX) => Math.min(2.5, Math.max(0, 1 + 1.5 * tiltX));
 
+// ---- the cheeks (2026-11-28, owner: "with cheeks it sounds better"): what Chimera's vocal tract does that ours did not ----
+/** A section's area from its width d, cm: Chimera's oral law α·d^1.4, scaled to meet a circle's at 3 cm. */
+const AREA_REF_CM = 3, AREA_BETA = 1.4;
+export const areaOf = (d) => Math.PI / 4 * AREA_REF_CM ** 2 * (d / AREA_REF_CM) ** AREA_BETA;
+/** Soft walls (Chimera WALL_SOFT, CGS per cm² of wall) and its perimeter factor (pharynx 1.25, mouth 1.5). */
+const WALL_SOFT = { m: 1.5, r: 1600, k: 3e5 }, WALL_PERIM = 1.4;
+/** Closed lips push forward: the lip sections grow by this share of their length (0.8 of 1.16 cm). */
+const LIP_PROT = 0.7;
+
 /** Input impedance of the tube at fixed frequencies; gain = how easily the reed's air gets in, dB. */
 export class Tract {
   constructor(freqs) {
@@ -121,6 +137,12 @@ export class Tract {
     this.zr = new Float64Array(n); this.zi = new Float64Array(n);
     this.vr = new Float64Array(n); this.vi = new Float64Array(n);
     this.d = new Float64Array(TRACT_N);
+    this.lips = 0.5;
+    this.ywr = new Float64Array(n); this.ywi = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const b = this.w[i] * WALL_SOFT.m - WALL_SOFT.k / this.w[i], q = WALL_SOFT.r * WALL_SOFT.r + b * b;
+      this.ywr[i] = WALL_SOFT.r / q; this.ywi[i] = -b / q;
+    }
     // phase across the two short passages whose width changes: the glottis (0.3 cm) and the way into the nose (1 cm)
     this.gc = Float64Array.from(this.w, (w) => Math.cos(w * GLOTTIS_L / C)); this.gs = Float64Array.from(this.w, (w) => Math.sin(w * GLOTTIS_L / C));
     this.nc = Float64Array.from(this.w, (w) => Math.cos(w * VELUM_L / C)); this.ns = Float64Array.from(this.w, (w) => Math.sin(w * VELUM_L / C));
@@ -155,14 +177,27 @@ export class Tract {
     }
   }
 
-  /** Sections from..to of the mouth (each DX long: the phase is precomputed). */
+  /**
+   * Sections from..to of the mouth. After Chimera's vocal tract ( github.com/jamesondh/chimera-vocal-synth, MIT): a section's
+   * area follows A = α·d^1.4 (narrow places stay wider than a circle's), its walls give (mass, spring, damper), and
+   * the closing lips push forward, so the lip sections grow longer.
+   */
   chain(from, to, zr, zi) {
-    const { n, cy, sy, sq, d } = this;
+    const { n, cy, sy, sq, d, w, ywr, ywi } = this;
     for (let s = from; s < to; s++) {
-      const r = d[s] / 2, a = Math.PI * r * r, Z0 = RHO * C / a, k = WALL * 2.96e-5 / r * DX;
+      const lip = s >= TRACT_N - 3, a = lip ? Math.PI * d[s] * d[s] / 4 : areaOf(d[s]);
+      const r = Math.sqrt(a / Math.PI), Z0 = RHO * C / a;
+      const l = lip ? DX * (1 + LIP_PROT * (1 - this.lips)) : DX, k = WALL * 2.96e-5 / r * l;
+      const S = WALL_PERIM * 2 * Math.PI * r * l;
       for (let i = 0; i < n; i++) {
         const x = k * sq[i], x2 = x * x, chx = 1 + x2 / 2 + x2 * x2 / 24, shx = x * (1 + x2 / 6 + x2 * x2 / 120);
-        const chR = chx * cy[i], chI = shx * sy[i], shR = shx * cy[i], shI = chx * sy[i], zR = zr[i], zI = zi[i];
+        const c = lip ? Math.cos(w[i] * l / C) : cy[i], sn = lip ? Math.sin(w[i] * l / C) : sy[i];
+        const chR = chx * c, chI = shx * sn, shR = shx * c, shI = chx * sn;
+        let zR = zr[i], zI = zi[i];
+        // the soft wall of this section, in parallel: Z / (1 + Z·Y)
+        const yr = S * ywr[i], yi = S * ywi[i], eR = 1 + zR * yr - zI * yi, eI = zR * yi + zI * yr, ee = eR * eR + eI * eI;
+        const wR = (zR * eR + zI * eI) / ee, wI = (zI * eR - zR * eI) / ee;
+        zR = wR; zI = wI;
         const nR = chR * zR - chI * zI + Z0 * shR, nI = chR * zI + chI * zR + Z0 * shI;
         const dR = (shR * zR - shI * zI) / Z0 + chR, dI = (shR * zI + shI * zR) / Z0 + chI, q = dR * dR + dI * dI;
         zr[i] = (nR * dR + nI * dI) / q; zi[i] = (nI * dR - nR * dI) / q;
@@ -173,6 +208,7 @@ export class Tract {
   gainDb(tonguePos, tongueH, throat, velum, lips, out, tip = 0) {
     const { n, zr, zi, vr, vi } = this;
     diameters(tonguePos, tongueH, lips, this.d, tip);
+    this.lips = lips;
     zr.set(this.trRe); zi.set(this.trIm);
     this.seg(0.005 + GLOTTIS_MAX * throat, GLOTTIS_L, zr, zi, this.gc, this.gs);
     this.chain(0, NOSE_K, zr, zi);
@@ -184,7 +220,10 @@ export class Tract {
       zr[i] = (nR * dR + nI * dI) / q; zi[i] = (nI * dR - nR * dI) / q;
     }
     this.chain(NOSE_K, TRACT_N, zr, zi);
-    for (let i = 0; i < n; i++) out[i] = -10 * Math.log10(zr[i] * zr[i] + zi[i] * zi[i] + 1e-18);
+    // as loud on average as the tube before the cheeks at the same lips (the soft walls and longer lips took 1…6 dB), so an
+    // A/B compares the colour, not the level
+    const level = 1 + 6.13 * (0.8 - lips);
+    for (let i = 0; i < n; i++) out[i] = level - 10 * Math.log10(zr[i] * zr[i] + zi[i] * zi[i] + 1e-18);
     return out;
   }
 }
@@ -972,7 +1011,7 @@ export class JawHarp {
     }
     this.tonguePos += (this.aimPos - this.tonguePos) * follow;
     this.tongueH += (this.aimH - this.tongueH) * follow;
-    this.lips += (lipsOf(c.tiltY) - this.lips) * (1 - Math.exp(-dt / 0.06));
+    this.lips += (lipsOf(c.tiltY, this.fx === 'purr') - this.lips) * (1 - Math.exp(-dt / 0.06));
     // the tip is the quickest part; held out directly (c.tip) it goes where it is led
     this.tip += (Math.max(tipOf(c.sway) * tipShare(tiltX), c.tip || 0) - this.tip) * (1 - Math.exp(-dt / 0.025));
 

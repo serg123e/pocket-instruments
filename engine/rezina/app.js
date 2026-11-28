@@ -826,6 +826,8 @@ const harpMode = () => !!MODES[st.tracks[st.selected].mode].harp;
 /** The handpan (jawharp.js, fx 'pan'): a harp mode drawn as the instrument, where a touch strikes the note field under it. */
 const panMode = () => MODES[st.tracks[st.selected].mode].reed === 'pan';
 const saberMode = () => MODES[st.tracks[st.selected].mode].reed === 'saber';
+/** The cat's purr: its lips go the other way with the phone's lie (jawharp.js lipsOf). */
+const purrMode = () => MODES[st.tracks[st.selected].mode].reed === 'purr';
 /** What a harp-like sound draws in the field: its own picture (the pan, the saber) or the mouth. */
 const fieldOf = (mode) => (mode.reed === 'pan' || mode.reed === 'saber' ? mode.reed : 'mouth');
 /** Its notes, lowest first, as jawharp.js PAN_HZ has them: the ding in the middle, the rest round it from the bottom, right and left by turns. */
@@ -1364,7 +1366,7 @@ function drawHarpReadout(mode) {
     `echo ${(pan ? pan[8] ?? 0 : 0).toFixed(2)}  hum ${(pan ? pan[5] : 0).toFixed(2)}  ring ${pan ? (pan[6] > 0.97 ? 'stopped' : pan[6] < 0.03 ? 'full' : `×${Math.pow(20, -pan[6]).toFixed(2)}`) : 'full'}  ↔ ${tiltX.toFixed(2).padStart(5)}`,
   ] : [
     `${mode.title}: tongue ${tension.toFixed(2)} → ${bend.toFixed(2)} ↑`,
-    `lips ${lipsOf(tiltY).toFixed(2)}  tip ${(st.tip ?? tipOf(0)).toFixed(2)}  breath ${flow > 0.02 ? 'in ' : flow < -0.02 ? 'out' : ' · '} ×${breathOf(tiltX).toFixed(1)}`,
+    `lips ${lipsOf(tiltY, purrMode()).toFixed(2)}  tip ${(st.tip ?? tipOf(0)).toFixed(2)}  breath ${flow > 0.02 ? 'in ' : flow < -0.02 ? 'out' : ' · '} ×${breathOf(tiltX).toFixed(1)}`,
     `tilt ↔ ${tiltX.toFixed(2).padStart(5)}  ↕ ${tiltY.toFixed(2).padStart(4)}  shake ${shake.toFixed(2).padStart(4)}`,
   ];
   if (DEBUG) lines.push(latencyLine());
@@ -1683,7 +1685,7 @@ function mouseExtras(now) {
 
 function drawMouth() {
   // the tongue as the synth has it: it glides to the finger
-  const m = mouthBox = drawTube([st.tonguePos ?? tension, st.tongueH ?? bend, st.tip ?? tipOf(0), lipsOf(tiltY), st.flow || 0, st.swing || 0, st.oralFlow ?? st.flow ?? 0], FLESH, 1);
+  const m = mouthBox = drawTube([st.tonguePos ?? tension, st.tongueH ?? bend, st.tip ?? tipOf(0), lipsOf(tiltY, purrMode()), st.flow || 0, st.swing || 0, st.oralFlow ?? st.flow ?? 0], FLESH, 1);
   font(30 * m.q(1) / px(1));
   // where to put the finger for each vowel
   for (const mark of HARP_VOWELS) {

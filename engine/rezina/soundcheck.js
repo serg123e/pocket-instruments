@@ -86,16 +86,17 @@ const PAGE = {
   HARD_DRUMS: [0.2210, 0.03539, 0.2213, 0.03745],
   LOFI_DRUMS: [0.2457, 0.01031, 0.1842, 0.01487],
   // not on the page: its reference is the Arpa virtual model; these are web/jawharp.js's own numbers in Node
-  JAW_HARP: [0.11476, 0.03299, 0.13045, 0.02149],
-  JAW_HARP_A1: [0.11873, 0.03390, 0.13112, 0.02114],
-  JAW_HARP_F1: [0.11100, 0.03013, 0.12264, 0.01883],
-  JAW_HARP_E2: [0.12065, 0.03571, 0.13565, 0.02321],
-  JAW_HARP_BLOWN: [0.13477, 0.03779, 0.15568, 0.02395],
+  // (since the cheeks, 2026-11-28: soft walls, wider narrow places, lips pushing forward)
+  JAW_HARP: [0.10728, 0.03109, 0.13796, 0.01858],
+  JAW_HARP_A1: [0.10740, 0.03065, 0.13752, 0.01736],
+  JAW_HARP_F1: [0.09688, 0.02744, 0.12924, 0.01590],
+  JAW_HARP_E2: [0.10501, 0.03130, 0.14189, 0.01988],
+  JAW_HARP_BLOWN: [0.12702, 0.03560, 0.16548, 0.02057],
   // the trial instruments (jawharp.js PURR_IN)
-  HARP_PURR: [0.07922, 0.01000, 0.20533, 0.01206],
-  HARP_CAVE: [0.16552, 0.06150, 0.11258, 0.03555],
-  HARP_ENDLESS: [0.14336, 0.03590, 0.12062, 0.01694],
-  HARP_WHALE: [0.14069, 0.02462, 0.12382, 0.03992],
+  HARP_PURR: [0.11512, 0.00375, 0.25559, 0.01845],   // lips the other way with the lie (2026-11-28)
+  HARP_CAVE: [0.15185, 0.05814, 0.10087, 0.01751],
+  HARP_ENDLESS: [0.13077, 0.03339, 0.12404, 0.01431],
+  HARP_WHALE: [0.13825, 0.02615, 0.12605, 0.02275],
   HARP_BIRD: [0.10157, 0.01789, 0.14207, 0.03065],
   HARP_PAN: [0.00438, 0.00025, 0.00459, 0.00024],
   HARP_SABER: [0.03537, 0.02621, 0.03537, 0.02621], // the saber (jawharp.js Saber): taps only, no swing here
