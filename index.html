@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pocket instruments — 123automate</title>
-<meta name="description" content="Musical instruments you play with the whole phone: a jaw harp you breathe by moving the phone, a humming blade you swing, a handpan, two modems shaking hands. In the browser, no install.">
+<meta name="description" content="Musical instruments you play with the whole phone: a jaw harp you breathe by moving the phone, a humming blade you swing, a handpan, a harmonium you pump by rocking the phone, two modems shaking hands. In the browser, no install.">
 <meta name="theme-color" content="#0d0f14">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0f14'/%3E%3Cpath d='M9 24 C 9 10, 23 10, 23 24' stroke='%23f0b45a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <meta property="og:title" content="Pocket instruments">
@@ -44,7 +44,7 @@
   .card h2 { font: 800 clamp(1.15rem, 3.6vw, 1.45rem)/1.1 var(--display); margin: 0; color: var(--c); }
   .card p { margin: 0; font-size: clamp(13px, 3.4vw, 15px); color: #c9c5bd; }
   .card .go { margin-top: 6px; font-weight: 600; font-size: 15px; color: var(--c); }
-  .harp { --c: #f0b45a; } .blade { --c: #7be37b; } .pan { --c: #d9c08f; } .v34 { --c: #e07be2; }
+  .harp { --c: #f0b45a; } .harm { --c: #e7a96a; } .blade { --c: #7be37b; } .pan { --c: #d9c08f; } .v34 { --c: #e07be2; }
 
   footer { border-top: 1px solid var(--line); padding-top: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 14px; }
   footer p { margin: 0; max-width: 60em; }
@@ -75,6 +75,10 @@
       <img src="img/handpan.webp" width="600" height="800" alt="A handpan seen from above, three notes lit">
       <div><h2>Handpan</h2><p>Nine notes of D Kurd. Where and how hard you strike sets the sound; a finger kept down damps it.</p><span class="go">Play →</span></div>
     </a>
+    <a class="card harm" href="instruments/harmonium/">
+      <img src="img/harmonium.webp" width="600" height="800" alt="A harmonium's keys named Sa Re Ga ma Pa Dha Ni, with bellows at the side">
+      <div><h2>Harmonium</h2><p>Play the keys with one hand, rock the phone with the other to pump the bellows. Drones on Sa and Pa.</p><span class="go">Play →</span></div>
+    </a>
     <a class="card v34" href="instruments/v34head/">
       <img src="img/v34head.webp" width="600" height="800" alt="Two modems' handshake as a glowing spectrogram">
       <div><h2>v34head</h2><p>Two dial-up modems shaking hands, as an instrument: hold to probe, let go to train, tilt to bend.</p><span class="go">Play →</span></div>
@@ -82,7 +86,7 @@
   </section>
 
   <footer>
-    <p>New instruments come every week or two. The harmonium is next: pump the bellows by moving the phone.</p>
+    <p>New instruments come every week or two.</p>
     <p>Open source: <a href="https://github.com/serg123e/pocket-instruments">github.com/serg123e/pocket-instruments</a>. Code MIT; sounds and instrument models CC BY 4.0 — credit "Sound: Pocket instruments by 123automate".</p>
   </footer>
 </main>

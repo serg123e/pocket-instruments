@@ -52,6 +52,24 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
   `rezina-page.js` through `window.rezinaHarp`); without it Rezina's plain jaw harp played.
 - v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
+## Harmonium (`instruments/harmonium/`, our own code, not Rezina)
+
+- **Sound** (`worklet.js`, `sounds/harmonium.js` CC BY): two reeds per key (the second 2.9 cents sharp: a double peak
+  906.7 / 908.2 Hz on a recording), each reading one period from a table built from the fitted timbre: a harmonic's
+  level by its own frequency (flat −3.5 dB to 360 Hz, peak 450–900, −8 at 1.8 kHz, −20 at 4.5, −32 at 7.2), the
+  fundamental 5 dB under that, and each note's own fixed stray (4 dB). A soft table (−4 dB/octave) and a full one
+  are mixed by the air pressure, which also sets how loud; a little band noise at −31 dB. Fitted by
+  `tools/harmonium-fit.py` on Wikimedia Commons recordings (an Indian hand harmonium's C major scale, ShortStat,
+  CC BY-SA 4.0; a held note, Eskiwiki, CC BY-SA 4.0; not kept here). `node tools/harmonium-render.mjs out.wav`
+  renders the same scale from the worklet and `tools/harmonium-compare.py` compares it note by note: 7.5 dB rms over
+  16 harmonics (the recordings' own stray is 5.6, ours 4: ~6.9 is the floor), spectral centre 3.3 vs 3.5 harmonics.
+- **Bellows**: a reservoir (`air`, 0 … 1.6). Inflow from rocking the phone toward and away (gyroscope `rotationRate.beta`,
+  120 °/s full), pushing it along its normal (`acceleration.z` integrated, as Rezina's BreathPump), dragging the
+  strip on the left, or the space bar; out through the reeds (0.28 per key held, 0.35 idle). Not pumped, it fades in
+  1–3 s. A device that sends no motion gets an air floor (0.75) after 1.5 s: on a computer the bellows pump themselves.
+- **Keys**: two rows, C4–C5 below, C5–C6 above, named in sargam (Sa re Re ga Ga ma Ma Pa dha Dha ni Ni) and letters;
+  a finger sliding to the next key plays it; Sa and Pa drones (C3, G3); a computer's keys A W S E D F T G Y H U J K.
+
 ## Showcase (`index.html`)
 
 Four cards (picture 3:4, name in the instrument's colour, one line on how it is played, "Play →"), a note for

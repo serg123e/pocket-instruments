@@ -25,6 +25,7 @@ const PLAY = {
   handpan: async (p) => {
     for (const [x, y] of [[195, 470], [130, 560], [270, 380]]) { await p.mouse.click(x, y, { button: 'right' }); await p.waitForTimeout(90); }
   },
+  harmonium: async (p) => { await p.mouse.move(165, 700); await p.mouse.down(); await p.waitForTimeout(150); },
   v34head: async (p) => { await p.mouse.move(195, 500); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.move(230, 430, { steps: 8 }); await p.waitForTimeout(400); },
 };
 

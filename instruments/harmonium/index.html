@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Harmonium — pocket instruments</title>
+<meta name="description" content="A harmonium in your phone: play the keys with one hand and pump the bellows by rocking the phone with the other. Drones on Sa and Pa. In the browser, no install.">
+<meta name="theme-color" content="#17120e">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../frame/instrument.css">
+<style>
+  html, body { background: #17120e; }
+  #safe { padding-bottom: env(safe-area-inset-bottom); }
+  #band { position: fixed; inset: 0; touch-action: none; }
+</style>
+</head>
+<body data-title="Harmonium">
+<div id="safe"></div>
+<canvas id="band" role="img" aria-label="Harmonium"></canvas>
+<div id="start"><strong>Tap to start</strong><span>Sound on</span><ul><li>Play the keys: Sa Re Ga ma Pa Dha Ni.</li><li>Rock the phone toward you and away: that pumps the bellows.</li><li>No air, no sound: keep pumping, gently.</li><li>Sa and Pa drones hum under the melody.</li><li>On a computer: keys A S D F G H J K, space pumps.</li></ul></div>
+<a id="home" href="../../">← pocket instruments</a>
+<noscript>This instrument needs JavaScript.</noscript>
+<script type="module" src="./harmonium.js"></script>
+</body>
+</html>

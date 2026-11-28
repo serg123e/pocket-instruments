@@ -1,0 +1,212 @@
+// The harmonium's page (MIT): two rows of keys (C4–C5 below, C5–C6 above) named in sargam and in letters, the
+// bellows pumped by rocking the phone toward and away from you (the gyroscope) or pushing it along the line it
+// faces (the accelerometer), or by dragging the strip on the left; drones on Sa and Pa. The sound: worklet.js.
+import { attachClip } from '../../frame/clip.js';
+
+const canvas = document.getElementById('band');
+const ctx = canvas.getContext('2d');
+const notice = document.getElementById('start');
+
+/** Rocking the phone this fast, °/s, is a full pump; pushing it along its normal at PUMP_MPS m/s too. */
+const ROCK_FULL = 120, PUMP_MPS = 0.2, PUMP_LEAK_S = 1, SMOOTH_S = 0.12;
+/** A device that sends no motion within this long gets an air floor: the bellows pump themselves. */
+const NO_MOTION_S = 1.5, AUTO_AIR = 0.75;
+/** Dragging the strip this fast, px/ms, is a full pump. */
+const STRIP_FULL = 1.2;
+
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+const SARGAM = { 0: 'Sa', 1: 're', 2: 'Re', 3: 'ga', 4: 'Ga', 5: 'ma', 6: 'Ma', 7: 'Pa', 8: 'dha', 9: 'Dha', 10: 'ni', 11: 'Ni' };
+const LETTER = { 0: 'C', 2: 'D', 4: 'E', 5: 'F', 7: 'G', 9: 'A', 11: 'B' };
+const ROWS = [72, 60];      // MIDI of each row's first key, top row first: C5 … C6, C4 … C5
+const DRONES = [{ id: 'drone-sa', note: 48, label: 'Sa drone' }, { id: 'drone-pa', note: 55, label: 'Pa drone' }];
+// a computer's keys: the lower row's white keys and its black ones
+const KEYS = { a: 60, w: 61, s: 62, e: 63, d: 64, f: 65, t: 66, g: 67, y: 68, h: 69, u: 70, j: 71, k: 72 };
+
+let W = 0, H = 0, dpr = 1, keys = [], strip = null, droneBtns = [], gauge = null;
+let audio = null, node = null;
+let air = 0.7, held = 0;
+const down = new Map();       // pointer id → { key, drone, strip, y, t }
+const lit = new Set();        // notes sounding from keys
+const drones = new Set();
+let rock = 0, pumpV = 0, pumpLin = 0, stripAir = 0, motionAt = -1, startedAt = 0, auto = 0;
+
+function layout() {
+  dpr = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const top = 70 + (parseFloat(getComputedStyle(document.getElementById('safe')).paddingTop) || 0);
+  const bw = Math.min(70, Math.max(46, W * 0.14)), pad = 8;
+  gauge = { x: bw + pad, y: top, w: W - bw - 2 * pad, h: 14 };
+  const by = top + 26, bh = 40;
+  droneBtns = DRONES.map((d, i) => ({ ...d, x: bw + pad + i * ((W - bw - 2 * pad) / 2 + 4), y: by, w: (W - bw - 2 * pad) / 2 - 4, h: bh }));
+  const ky = by + bh + 14, kh = H - ky - 14 - (parseFloat(getComputedStyle(document.getElementById('safe')).paddingBottom) || 0);
+  strip = { x: 0, y: top, w: bw, h: H - top - 14 };
+  keys = [];
+  const rowH = (kh - 10) / 2, kx = bw + pad, kw = W - kx - pad;
+  ROWS.forEach((first, r) => {
+    const y = ky + r * (rowH + 10), whiteW = kw / 8;
+    for (let i = 0; i < 8; i++) {
+      const note = first + (i === 7 ? 12 : WHITE[i]);
+      keys.push({ note, black: false, x: kx + i * whiteW, y, w: whiteW, h: rowH });
+    }
+    for (let i = 0; i < 7; i++) {
+      const pc = WHITE[i] + 1;
+      if (pc === 5 || pc === 12) continue;   // no black key after E and B
+      keys.push({ note: first + pc, black: true, x: kx + (i + 1) * whiteW - whiteW * 0.3, y, w: whiteW * 0.6, h: rowH * 0.58 });
+    }
+  });
+}
+addEventListener('resize', layout);
+layout();
+
+const send = (m) => node && node.port.postMessage(m);
+const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+function keyAt(x, y) {
+  return keys.find((k) => k.black && inside(k, x, y)) || keys.find((k) => !k.black && inside(k, x, y)) || null;
+}
+
+function press(id, note) { lit.add(note); send({ t: 'on', id, note }); }
+function release(id, note) {
+  send({ t: 'off', id });
+  if (![...down.values()].some((d) => d.key && d.key.note === note)) lit.delete(note);
+}
+
+async function start() {
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { await DeviceMotionEvent.requestPermission(); } catch { /* no sensors: the strip and the air floor */ }
+  }
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';   // iOS: sound with the silent switch on
+  audio = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+  await audio.audioWorklet.addModule(new URL('./worklet.js', import.meta.url));
+  node = new AudioWorkletNode(audio, 'harmonium', { numberOfInputs: 0, outputChannelCount: [2] });
+  node.port.onmessage = (e) => { if (e.data.t === 'air') { air = e.data.air; held = e.data.held; } };
+  node.connect(audio.destination);
+  startedAt = performance.now();
+  notice.hidden = true;
+  window.clip = attachClip({ canvas, audio, output: node, title: 'Harmonium' });
+}
+
+canvas.addEventListener('pointerdown', async (e) => {
+  e.preventDefault();
+  if (!audio) { await start(); }
+  if (audio.state !== 'running') audio.resume();
+  canvas.setPointerCapture(e.pointerId);
+  const x = e.clientX, y = e.clientY;
+  const dr = droneBtns.find((b) => inside(b, x, y));
+  if (dr) {
+    if (drones.has(dr.id)) { drones.delete(dr.id); send({ t: 'off', id: dr.id }); } else { drones.add(dr.id); send({ t: 'on', id: dr.id, note: dr.note }); }
+    return;
+  }
+  if (inside(strip, x, y)) { down.set(e.pointerId, { strip: true, y, t: e.timeStamp }); return; }
+  const k = keyAt(x, y);
+  if (k) { down.set(e.pointerId, { key: k }); press(`p${e.pointerId}`, k.note); }
+});
+canvas.addEventListener('pointermove', (e) => {
+  const d = down.get(e.pointerId);
+  if (!d) return;
+  if (d.strip) {
+    const v = Math.abs(e.clientY - d.y) / Math.max(1, e.timeStamp - d.t);
+    stripAir = Math.max(stripAir, Math.min(1.5, v / STRIP_FULL));
+    d.y = e.clientY; d.t = e.timeStamp;
+    return;
+  }
+  const k = keyAt(e.clientX, e.clientY);   // a finger sliding to the next key plays it, as on the instrument
+  if (k && d.key && k.note !== d.key.note) {
+    const old = d.key; d.key = k;
+    release(`p${e.pointerId}`, old.note); press(`p${e.pointerId}`, k.note);
+  }
+});
+const lift = (e) => {
+  const d = down.get(e.pointerId);
+  if (!d) return;
+  down.delete(e.pointerId);
+  if (d.key) release(`p${e.pointerId}`, d.key.note);
+};
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+const keysDown = new Set();
+let spaceAir = 0;
+addEventListener('keydown', async (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!audio) await start();
+  if (e.key === ' ') { spaceAir = 1; e.preventDefault(); return; }
+  const note = KEYS[e.key.toLowerCase()];
+  if (note && !keysDown.has(e.key)) { keysDown.add(e.key); lit.add(note); send({ t: 'on', id: `k${e.key}`, note }); }
+});
+addEventListener('keyup', (e) => {
+  if (e.key === ' ') { spaceAir = 0; return; }
+  const note = KEYS[e.key.toLowerCase()];
+  if (note && keysDown.delete(e.key)) { send({ t: 'off', id: `k${e.key}` }); if (![...down.values()].some((d) => d.key && d.key.note === note)) lit.delete(note); }
+});
+
+// the bellows by the phone's moves
+let lastMotion = 0;
+addEventListener('devicemotion', (e) => {
+  const r = e.rotationRate, a = e.acceleration;
+  if ((r && r.beta != null) || (a && a.z != null)) motionAt = performance.now();
+  const now = e.timeStamp, dt = lastMotion ? Math.min(0.1, (now - lastMotion) / 1000) : 0.016;
+  lastMotion = now;
+  if (r && r.beta != null) rock += (Math.abs(r.beta) / ROCK_FULL - rock) * (1 - Math.exp(-dt / SMOOTH_S));
+  if (a && a.z != null) {
+    pumpV = (pumpV + a.z * dt) * Math.exp(-dt / PUMP_LEAK_S);
+    pumpLin += (Math.abs(pumpV) - pumpLin) * (1 - Math.exp(-dt / SMOOTH_S));
+  }
+});
+
+function frame() {
+  const now = performance.now();
+  stripAir *= 0.9;
+  if (audio && now - startedAt > NO_MOTION_S * 1000 && (motionAt < 0 || now - motionAt > 3000)) auto = AUTO_AIR; else auto = 0;
+  const inflow = Math.max(Math.min(1.5, rock), Math.min(1.5, (pumpLin / PUMP_MPS) ** 1.5), stripAir, spaceAir);
+  send({ t: 'air', inflow, auto });
+  draw(inflow);
+  requestAnimationFrame(frame);
+}
+
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function draw(inflow) {
+  ctx.fillStyle = '#17120e'; ctx.fillRect(0, 0, W, H);
+  // the bellows: folds that open with the air in the reservoir
+  const s = strip, folds = 9, open = Math.min(1, air / 1.2);
+  ctx.fillStyle = '#2a1d14'; rr(s.x + 6, s.y, s.w - 10, s.h, 8); ctx.fill();
+  for (let i = 0; i < folds; i++) {
+    const y = s.y + 10 + (i + 0.5) * (s.h - 20) / folds, d = 4 + 10 * open;
+    ctx.strokeStyle = i % 2 ? '#7a5534' : '#a8774a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(s.x + 10, y - d / 2); ctx.lineTo(s.x + s.w - 8, y); ctx.lineTo(s.x + 10, y + d / 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#e8d7bf'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.save(); ctx.translate(s.x + s.w / 2 + 1, s.y + s.h / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText(auto ? 'drag to swell' : 'rock the phone · or drag', 0, 0); ctx.restore();
+  // the air gauge
+  const g = gauge;
+  ctx.fillStyle = '#2a1d14'; rr(g.x, g.y, g.w, g.h, 7); ctx.fill();
+  ctx.fillStyle = air < 0.08 ? '#c0583a' : '#e0a84c'; rr(g.x, g.y, Math.max(6, g.w * Math.min(1, air / 1.4)), g.h, 7); ctx.fill();
+  ctx.fillStyle = '#e8d7bf'; ctx.textAlign = 'left'; ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText(air < 0.08 && held ? 'no air: pump the bellows' : `air${inflow > 0.05 ? ' ↑' : ''}`, g.x + 4, g.y - 6);
+  // drones
+  for (const b of droneBtns) {
+    const on = drones.has(b.id);
+    ctx.fillStyle = on ? '#e0a84c' : '#2a1d14'; rr(b.x, b.y, b.w, b.h, 10); ctx.fill();
+    ctx.fillStyle = on ? '#1b120b' : '#e8d7bf'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 5);
+  }
+  // the keys: white first, then black over them
+  for (const black of [false, true]) for (const k of keys) {
+    if (k.black !== black) continue;
+    const on = lit.has(k.note);
+    ctx.fillStyle = black ? (on ? '#a8774a' : '#1a1410') : (on ? '#f3c97e' : '#f2eadb');
+    rr(k.x + 1.5, k.y, k.w - 3, k.h, black ? 4 : 6); ctx.fill();
+    if (!black) { ctx.strokeStyle = '#8c7a62'; ctx.lineWidth = 1; ctx.stroke(); }
+    const pc = ((k.note % 12) + 12) % 12;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = black ? '#d9c6a7' : '#4a3828';
+    ctx.font = `600 ${Math.max(10, Math.min(15, k.w * 0.32))}px system-ui, sans-serif`;
+    ctx.fillText(SARGAM[pc], k.x + k.w / 2, k.y + k.h - (black ? 10 : 26));
+    if (!black) { ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#8c7a62'; ctx.fillText(LETTER[pc] + Math.floor(k.note / 12 - 1), k.x + k.w / 2, k.y + k.h - 9); }
+  }
+}
+requestAnimationFrame(frame);
