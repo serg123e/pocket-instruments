@@ -1,0 +1,19 @@
+Sounds and instrument models: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Copyright (c) 2026 123automate.it
+
+This covers everything in the sounds/ folder, and any other file whose first lines
+say "CC BY 4.0": instrument models (fitted reeds, bodies, resonances, presets),
+parameter tables, recordings and rendered audio.
+
+You may copy, share and adapt them for any purpose, including commercially, as long as
+you give credit where people can see it (in the app, on the page, in the video
+description or the credits):
+
+    Sound: Pocket instruments by 123automate — https://123automate.it/pocket-instruments/
+
+and say if you changed it.
+
+Full legal text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+The engine code (everything else) is under the MIT License, see LICENSE.
