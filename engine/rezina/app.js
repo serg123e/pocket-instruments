@@ -297,6 +297,7 @@ surface.addEventListener('pointerdown', (e) => {
     return;
   }
   p.mouse = e.pointerType === 'mouse';
+  p.type = e.pointerType;
   fingers.set(e.pointerId, p);
   updateBand();
   if (harpMode()) {
@@ -363,11 +364,13 @@ surface.addEventListener('pointermove', (e) => {
       if (lastPluck) Object.assign(lastPluck, { far, ms });
       if (far >= px(DIR_MIN_PX)) {
         d.told = true;
-        const v = far / Math.max(1, ms), dir = slideDir(f.x - d.x, f.y - d.y), strength = slideStrength(v);
+        const v = far / Math.max(1, ms), dir = slideDir(f.x - d.x, f.y - d.y);
+        noteSlide(f.type, v);
+        const strength = slideStrengthFor(f.type, v), heard = slideSpeedFor(f.type, v);
         const sh = pluckOf(shake);
         // a still phone gives 1: no say; a mouse's or pen's drag only adds to its button or pressure
         const s = f.base != null ? Math.max(strength, f.base) : sh > 1 ? Math.max(strength, sh) : strength;
-        send({ t: 'pluckShape', dir, strength: s, speed: f.base != null ? Math.max(v, baseSpeed(f.base)) : v });
+        send({ t: 'pluckShape', dir, strength: s, speed: f.base != null ? Math.max(heard, baseSpeed(f.base)) : heard });
         showPluck(dir, s);
         if (lastPluck) Object.assign(lastPluck, { sh, slide: { v, strength }, dir, sent: s });
       }
@@ -393,6 +396,44 @@ const SLIDE_SLOW = 0.4, SLIDE_FAST = 1.6, WEAK = 0.75, STRONG = 1.6;
 /** Both mouse buttons at once: a strength of 2 (the most a phone's jolt gives) and the pan's fastest slide. */
 const SUPER = 2, SUPER_SPEED = 2.5, CHORD_MS = 120;
 const baseSpeed = (b) => (b <= 1 ? 0.16 + (0.45 - 0.16) * (b - WEAK) / (1 - WEAK) : 0.45 + (1.5 - 0.45) * (b - 1) / (STRONG - 1));
+/**
+ * Auto-calibration (owner, 2026-11-28): the slide scale stretches over the player's own slides, per way of playing
+ * (finger, mouse, pen): the slowest tenth of the last CAL_N slides is weak and the quickest tenth strong, on a log
+ * scale. It comes in gradually, never as a step (owner): its weight grows from 0 at CAL_FROM slides to 1 at CAL_N,
+ * mixed with the fixed scale, and the range's ends move a quarter of the way to where the slides put them at each
+ * slide. Anchored so it cannot drift: the low end never above CAL_MID px/ms, the high end never below it, at least
+ * CAL_SPAN times apart (a player who always slides quickly keeps strong plucks, one who always slides slowly weak ones).
+ */
+const CAL_N = 24, CAL_FROM = 4, CAL_MID = 0.8, CAL_SPAN = 3, CAL_EASE = 0.25;
+/** Per way of playing: the last slides, px/ms, and the range [slow, quick] as it has moved so far. */
+const slideCal = new Map();
+function noteSlide(type, v) {
+  const c = slideCal.get(type) || { log: [], lo: SLIDE_SLOW, hi: SLIDE_FAST };
+  c.log.push(v);
+  if (c.log.length > CAL_N) c.log.shift();
+  const s = [...c.log].sort((x, y) => x - y);
+  let lo = clamp(s[Math.floor(s.length * 0.1)], 0.05, CAL_MID), hi = Math.max(CAL_MID, s[Math.ceil(s.length * 0.9) - 1]);
+  if (hi / lo < CAL_SPAN) { const m = Math.sqrt(lo * hi), k = Math.sqrt(CAL_SPAN); lo = m / k; hi = m * k; }
+  c.lo *= (lo / c.lo) ** CAL_EASE;   // a quarter of the way, in log
+  c.hi *= (hi / c.hi) ** CAL_EASE;
+  slideCal.set(type, c);
+}
+/** How much the player's range counts, 0 … 1, and where a slide falls in it, 0 … 1. */
+function calOf(type, v) {
+  const c = slideCal.get(type);
+  const w = c ? clamp((c.log.length - CAL_FROM) / (CAL_N - CAL_FROM), 0, 1) : 0;
+  return { w, n: w > 0 ? clamp(Math.log(Math.max(v, 1e-3) / c.lo) / Math.log(c.hi / c.lo), 0, 1) : 0 };
+}
+const slideStrengthFor = (type, v) => {
+  const { w, n } = calOf(type, v), fixed = (slideStrength(v) - WEAK) / (STRONG - WEAK);
+  return WEAK + (STRONG - WEAK) * ((1 - w) * fixed + w * n);
+};
+/** The speed the handpan hears: its own log scale (jawharp.js PAN_SLIDE 0.08 … 2.5 px/ms), the player's range mixed in. */
+const PAN_SLOW = 0.08, PAN_FAST = 2.5;
+const slideSpeedFor = (type, v) => {
+  const { w, n } = calOf(type, v), fixed = clamp(Math.log(Math.max(v, 1e-3) / PAN_SLOW) / Math.log(PAN_FAST / PAN_SLOW), 0, 1);
+  return PAN_SLOW * (PAN_FAST / PAN_SLOW) ** ((1 - w) * fixed + w * n);
+};
 const slideStrength = (v) => WEAK + (STRONG - WEAK) * Math.min(1, Math.max(0, (v - SLIDE_SLOW) / (SLIDE_FAST - SLIDE_SLOW)));
 /** A slide (screen px, y down) as a pluck's direction: the larger of the two moves decides; up or right is away. */
 const slideDir = (dx, dy) => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'out' : 'in') : (dy < 0 ? 'out' : 'in'));
