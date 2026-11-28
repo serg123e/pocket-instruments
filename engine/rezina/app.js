@@ -307,16 +307,23 @@ surface.addEventListener('pointerdown', (e) => {
     // slide both ways counts by the larger of the two (owner, 2026-11-26; slideDir). A mouse
     // shows it before the click (its way over the last DIR_WINDOW_MS); a finger only after it lands, as it slides:
     // the pluck sounds at once as towards the player, and pointermove corrects it within DIR_WINDOW_MS
+    // Strength (owner, 2026-11-28): a finger's tap is middling and its slide sets it (pointermove). A mouse
+    // brakes before a click to hit its target, so its way there said "weak" nearly always: now its button
+    // sets it (left middling, right strong, middle weak) and a quick drag right after the click, as a
+    // finger's slide, can only make it stronger. A pen gives its real pressure. The mouse's way there
+    // still gives the direction.
     const hv = p.mouse ? hoverShape(e.timeStamp, p.x, p.y) : { dir: 'in', strength: null };
-    const sh = pluckOf(shake), dir = hv.dir, vel = hv.strength === null ? sh : sh > 1 ? Math.max(hv.strength, sh) : hv.strength;
+    p.base = p.mouse ? (e.button === 2 ? STRONG : e.button === 1 ? WEAK : 1)
+      : e.pointerType === 'pen' && e.pressure > 0 ? WEAK + (STRONG - WEAK) * Math.min(1, e.pressure) : null;
+    const sh = pluckOf(shake), dir = hv.dir, vel = p.base ?? sh;
     const pan = panMode() ? panNote(p) : -1;
     if (pan >= 0) panLit[pan] = performance.now();
     // the pan's tune carries the spot on the dome too, inside the note's slot (PAN_SPOT_IN in jawharp.js)
     send({ t: 'hit', tune: pan >= 0 ? (pan + 0.02 + 0.96 * panSpot) / PAN_NOTES.length : tension, vel: pluckOf(shake), x: p.x / W, y: p.y / H, dir });
-    if (hv.strength !== null) send({ t: 'pluckShape', dir, strength: vel, speed: hv.v });   // the mouse's speed: the swing too
+    if (p.base !== null) send({ t: 'pluckShape', dir, strength: vel, speed: baseSpeed(p.base) });   // the button's or the pen's strength
     showPluck(dir, vel);
-    p.down = { t: e.timeStamp, x: p.x, y: p.y, told: p.mouse };
-    lastPluck = { sh, slide: hv.strength === null ? null : { v: hv.v, strength: hv.strength }, far: 0, ms: 0, dir, sent: vel, mouse: p.mouse };
+    p.down = { t: e.timeStamp, x: p.x, y: p.y, told: false };
+    lastPluck = { sh, slide: null, far: 0, ms: 0, dir, sent: vel, mouse: p.mouse };
     if (SOLO) holdForDebug(e.pointerId, p);
   } else if (MODES[st.tracks[st.selected].mode].drums) {
     // each finger hits by its own distance from the peg, as if it were alone:
@@ -346,8 +353,10 @@ surface.addEventListener('pointermove', (e) => {
       if (far >= px(DIR_MIN_PX)) {
         d.told = true;
         const v = far / Math.max(1, ms), dir = slideDir(f.x - d.x, f.y - d.y), strength = slideStrength(v);
-        const sh = pluckOf(shake), s = sh > 1 ? Math.max(strength, sh) : strength;   // a still phone gives 1: no say
-        send({ t: 'pluckShape', dir, strength: s, speed: v });
+        const sh = pluckOf(shake);
+        // a still phone gives 1: no say; a mouse's or pen's drag only adds to its button or pressure
+        const s = f.base != null ? Math.max(strength, f.base) : sh > 1 ? Math.max(strength, sh) : strength;
+        send({ t: 'pluckShape', dir, strength: s, speed: f.base != null ? Math.max(v, baseSpeed(f.base)) : v });
         showPluck(dir, s);
         if (lastPluck) Object.assign(lastPluck, { sh, slide: { v, strength }, dir, sent: s });
       }
@@ -365,6 +374,12 @@ const DIR_MIN_PX = 12, DIR_WINDOW_MS = 120;
  * (owner, 2026-11-26). Slow is SLIDE_SLOW px/ms and below, quick SLIDE_FAST and above.
  */
 const SLIDE_SLOW = 0.4, SLIDE_FAST = 1.6, WEAK = 0.75, STRONG = 1.6;
+/**
+ * A mouse button's or a pen's strength (WEAK … 1 … STRONG) as the slide speed the handpan takes its loudness from,
+ * px/ms: a pan tap with no slide is −30 dB and a phone's jolt lifts it, but a computer does not jolt (owner,
+ * 2026-11-28: the pan played by mouse was very quiet). Weak ≈ −24 dB, middling ≈ −15, strong ≈ −5 (jawharp.js PAN_SLIDE).
+ */
+const baseSpeed = (b) => (b <= 1 ? 0.16 + (0.45 - 0.16) * (b - WEAK) / (1 - WEAK) : 0.45 + (1.5 - 0.45) * (b - 1) / (STRONG - 1));
 const slideStrength = (v) => WEAK + (STRONG - WEAK) * Math.min(1, Math.max(0, (v - SLIDE_SLOW) / (SLIDE_FAST - SLIDE_SLOW)));
 /** A slide (screen px, y down) as a pluck's direction: the larger of the two moves decides; up or right is away. */
 const slideDir = (dx, dy) => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'out' : 'in') : (dy < 0 ? 'out' : 'in'));
@@ -430,6 +445,7 @@ function lift(e, cancelled) {
 surface.addEventListener('pointerup', (e) => lift(e, false));
 surface.addEventListener('pointercancel', (e) => lift(e, true));
 surface.addEventListener('contextmenu', (e) => { if (!ownControl(e)) e.preventDefault(); });
+surface.addEventListener('mousedown', (e) => { if (e.button === 1 && !ownControl(e)) e.preventDefault(); }); // no autoscroll: the middle button plucks softly
 
 /** A tap on track `i`'s cell, or its number key: select; the selected one — mute/unmute; a hold — erase. */
 function trackTap(i, hold) {
