@@ -13,6 +13,9 @@ canvas.addEventListener('rezina-fail', () => {
 });
 // the jaw harp as arpadeboca.es plays it by default ("Classic"): C2, fed by the breath out, not damped by the breath in
 const HARP = { f0: 65.5956, blown: true, brake: false };
-import('../engine/rezina/app.js').then(() => {
+// data-engine="lab" on #band: the lab copy of the engine (engine/rezina-lab), kept beside the real one to compare;
+// both paths are written out so the deploy can stamp them
+const engine = canvas.dataset.engine === 'lab' ? import('../engine/rezina-lab/app.js') : import('../engine/rezina/app.js');
+engine.then(() => {
   if (canvas.dataset.solo === 'harp') window.rezinaHarp?.(HARP);
 });

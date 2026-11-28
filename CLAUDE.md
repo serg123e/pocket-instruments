@@ -36,6 +36,7 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 
 ```
 engine/rezina/        Rezina's web engine, copied by `make sync-rezina` (committed files; VERSION = its commit)
+engine/rezina-lab/    a hand-made copy of it to try a new mouth (only jawharp.js differs); sync leaves it alone
 instruments/<slug>/   one page per instrument: jaw-harp, hum-blade, handpan (Rezina, data-solo), v34head (a copy,
                       `make sync-v34head`, plus frame/v34-page.js)
 frame/                clip.js (the recorder), rezina-page.js / v34-page.js (start notice + clip button),
@@ -50,6 +51,17 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
 - `engine/rezina/jawharp-data.js` gets a "CC BY 4.0" first line on sync (the reeds' models).
 - The jaw harp page plays the harp arpadeboca.es starts with ("Classic": C2, `blown: true, brake: false`, set by
   `rezina-page.js` through `window.rezinaHarp`); without it Rezina's plain jaw harp played.
+- **The jaw harp lab** (`instruments/jaw-harp-lab/`, 2026-11-28, noindex, not on the showcase): the jaw harp
+  page with `data-engine="lab"`, so `rezina-page.js` loads `engine/rezina-lab/` instead. Its `jawharp.js` (Rezina
+  `c0e678a`) changes only `Tract`, after Chimera's vocal tract (github.com/jamesondh/chimera-vocal-synth, MIT):
+  - section area `α·d^1.4` (Chimera's oral law), equal to a circle's at 3 cm: narrow places are wider;
+  - soft walls (Chimera `WALL_SOFT`: 1.5 g/cm², 1600, 3e5; perimeter ×1.4) as a shunt on every section;
+  - closing lips push forward: the lip sections grow up to +70 % (`LIP_PROT`);
+  - a level offset (`1 + 6.13·(0.8 − lips)` dB) keeps the mean gain the old tube's at the same lips (±0.9 dB), so
+    an A/B hears the colour, not the loudness.
+  - Measured on the C2 harmonics: the lowest mouth resonance moves up about one harmonic with the lips closed, and
+    the resonance peaks stand up to 11 dB less above the rest (the walls damp them). If the owner prefers it, the
+    change goes into `~/dev/rezina/web/jawharp.js` and the lab copy is deleted.
 - v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
 ## Harmonium (`instruments/harmonium/`, our own code, not Rezina)
