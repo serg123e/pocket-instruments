@@ -11,4 +11,8 @@ canvas.addEventListener('rezina-start', (e) => {
 canvas.addEventListener('rezina-fail', () => {
   notice.querySelector('strong').textContent = 'This browser cannot play it';
 });
-import('../engine/rezina/app.js');
+// the jaw harp as arpadeboca.es plays it by default ("Classic"): C2, fed by the breath out, not damped by the breath in
+const HARP = { f0: 65.5956, blown: true, brake: false };
+import('../engine/rezina/app.js').then(() => {
+  if (canvas.dataset.solo === 'harp') window.rezinaHarp?.(HARP);
+});

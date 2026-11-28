@@ -48,6 +48,8 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
   "Any sound alone in another page". Never edit `engine/` or `instruments/v34head/` here: change the source, commit
   there, `make sync`.
 - `engine/rezina/jawharp-data.js` gets a "CC BY 4.0" first line on sync (the reeds' models).
+- The jaw harp page plays the harp arpadeboca.es starts with ("Classic": C2, `blown: true, brake: false`, set by
+  `rezina-page.js` through `window.rezinaHarp`); without it Rezina's plain jaw harp played.
 - v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
 ## Deploy
@@ -73,6 +75,9 @@ const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // nul
   its margins the instrument shrunk to 27×48 and stretched back, darkened (no canvas filter: too slow). MP4 (H.264/AAC) where the browser records
   it (Chrome, Safari), else WebM. 15 s at most; ● again stops sooner. Then a sheet: Share (Web Share with
   the file, where `navigator.canShare` allows), Save, Close.
+- **MP4 length:** Chrome writes 0 as the length in the header of its fragmented MP4, and a gallery or messenger
+  then showed a 15 s clip as its first 1–2 s (owner, 2026-11-28). `mp4Duration()` writes the real length into
+  `mvhd`, `tkhd` and `mdhd` in place (no box changes size). WebM (Firefox) still has no length in its header.
 - Edge bars without the camera: left = tilt toward/away (beta), bottom = tilt left/right (gamma), both from
   the middle; right = turning speed 0–720 °/s; top = shake 0–20 m/s² (`acceleration`, without gravity).
 - The buttons stop `pointerdown`/`touchstart`/`mousedown` from reaching the instrument.

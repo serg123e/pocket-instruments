@@ -61,6 +61,20 @@ try {
   check(file.size > 20000, 'the clip has data');
   check(/^video\//.test(file.type), 'it is a video');
   check(file.w === 720 && file.h === 1280, 'it is 720×1280');
+  const len = await page.evaluate(async () => {
+    // the length in the MP4 header (mvhd), not 0 as Chrome writes it
+    const v = new DataView(await window.clip.lastFile.arrayBuffer());
+    const u8 = new Uint8Array(v.buffer);
+    for (let i = 0; i < u8.length - 4; i++) {
+      if (u8[i] === 0x6d && u8[i + 1] === 0x76 && u8[i + 2] === 0x68 && u8[i + 3] === 0x64) {   // 'mvhd'
+        const wide = u8[i + 4] === 1;
+        const scale = v.getUint32(i + (wide ? 24 : 16)), dur = wide ? Number(v.getBigUint64(i + 28)) : v.getUint32(i + 20);
+        return dur / scale;
+      }
+    }
+    return 'not mp4';
+  });
+  check(len === 'not mp4' || (len > 1.8 && len < 3), `the header says how long it is (${len} s)`);
   const sound = await page.evaluate(async () => {
     // decode the clip's sound: it must not be silence
     const buf = await window.clip.lastFile.arrayBuffer();

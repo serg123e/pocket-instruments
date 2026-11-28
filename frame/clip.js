@@ -23,6 +23,51 @@ const MIMES = [
   'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm',
 ];
 
+/**
+ * Chrome records MP4 as fragments and writes 0 for the length in the file's header (mvhd, tkhd, mdhd), so a
+ * gallery or a messenger that trusts the header showed a 15 s clip as its first 1–2 s (owner, 2026-11-28).
+ * Writes `seconds` into those fields in place: no box changes size, so the fragments' offsets stay right.
+ */
+export function mp4Duration(v, seconds) {
+  const box = (at, end, cb) => {
+    while (at + 8 <= end) {
+      let size = v.getUint32(at);
+      const type = String.fromCharCode(v.getUint8(at + 4), v.getUint8(at + 5), v.getUint8(at + 6), v.getUint8(at + 7));
+      if (size === 1) size = Number(v.getBigUint64(at + 8));
+      if (size === 0) size = end - at;
+      if (size < 8) return;
+      cb(type, at, at + size);
+      at += size;
+    }
+  };
+  const put = (at, wide, value) => (wide ? v.setBigUint64(at, BigInt(Math.round(value))) : v.setUint32(at, Math.round(value)));
+  let movieScale = 1000;
+  box(0, v.byteLength, (type, at, end) => {
+    if (type !== 'moov') return;
+    box(at + 8, end, (t, a, e) => {
+      if (t === 'mvhd') {
+        const wide = v.getUint8(a + 8) === 1;
+        movieScale = v.getUint32(a + (wide ? 28 : 20));
+        put(a + (wide ? 32 : 24), wide, seconds * movieScale);
+      } else if (t === 'trak') {
+        box(a + 8, e, (tt, aa, ee) => {
+          if (tt === 'tkhd') {
+            const wide = v.getUint8(aa + 8) === 1;
+            put(aa + (wide ? 36 : 28), wide, seconds * movieScale);
+          } else if (tt === 'mdia') {
+            box(aa + 8, ee, (m, ma) => {
+              if (m !== 'mdhd') return;
+              const wide = v.getUint8(ma + 8) === 1;
+              const scale = v.getUint32(ma + (wide ? 28 : 20));
+              put(ma + (wide ? 32 : 24), wide, seconds * scale);
+            });
+          }
+        });
+      }
+    });
+  });
+}
+
 export function pickMime() {
   if (typeof MediaRecorder === 'undefined') return null;
   return MIMES.find((m) => MediaRecorder.isTypeSupported(m)) ?? null;
@@ -208,7 +253,8 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
     const chunks = [];
     rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4e6 });
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    rec.onstop = () => {
+    rec.onstop = async () => {
+      const ms = performance.now() - t0;
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       try { output.disconnect(dest); } catch {}
@@ -218,7 +264,13 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
       rec = null;
       const type = mime.split(';')[0];
       const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}.${type.endsWith('mp4') ? 'mp4' : 'webm'}`;
-      api.lastFile = new File(chunks, name, { type });
+      let parts = chunks;
+      if (type === 'video/mp4') {
+        const buf = await new Blob(chunks).arrayBuffer();
+        mp4Duration(new DataView(buf), ms / 1000);
+        parts = [buf];
+      }
+      api.lastFile = new File(parts, name, { type });
       sheet(api.lastFile);
     };
     t0 = performance.now();
