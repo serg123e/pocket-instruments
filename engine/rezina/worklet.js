@@ -134,7 +134,8 @@ export class Engine {
       case 'pluckDir': case 'pluckShape': {
         const waiting = this.hits[this.hits.length - 1], live = this.liveVoice.instruments[this.tracks[this.selected].mode];
         if (live.fx === 'pan') {
-          live.pluckShape(m.dir, m.strength || 0, m.speed || 0); // it wants the speed itself, and sorts out the order
+          live.pluckShape(m.dir, m.strength || 0, m.speed || 0, m.jolt || 0); // it wants the speed itself, and sorts out the order
+          if (m.jolt > 0 && waiting) waiting[1] = Math.max(waiting[1], m.jolt);   // the hit's vel is the pan's jolt
           // a take keeps it in its hit's frame: still waiting, or already written by the take (Frame.SLIDE)
           if (m.speed > 0) {
             if (waiting) waiting[5] = m.speed;

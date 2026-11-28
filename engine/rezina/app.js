@@ -344,6 +344,17 @@ surface.addEventListener('pointermove', (e) => {
   Object.assign(f, pointer(e));
   // a finger sliding just after it landed tells the pluck's direction (see pointerdown)
   const d = f.down;
+  // both mouse buttons (the second one comes as a move with buttons 3): the hardest strike, as a phone struck
+  // hard, so the handpan's clap rings out (owner, 2026-11-28); within PAN_CLAP.late of the strike for the clap,
+  // up to CHORD_MS for the loudness
+  if (f.mouse && d && !f.chord && (e.buttons & 3) === 3 && e.timeStamp - d.t <= CHORD_MS && harpMode()) {
+    f.chord = true;
+    f.base = SUPER;
+    const dir = lastPluck ? lastPluck.dir : 'in';
+    send({ t: 'pluckShape', dir, strength: SUPER, speed: SUPER_SPEED, jolt: SUPER });
+    showPluck(dir, SUPER);
+    if (lastPluck) lastPluck.sent = SUPER;
+  }
   if (debugHold && debugHold.id === e.pointerId && Math.hypot(f.x - debugHold.x, f.y - debugHold.y) > px(DEBUG_STILL_PX)) dropDebugHold();
   if (d && !d.told && harpMode()) {
     const far = Math.hypot(f.x - d.x, f.y - d.y), ms = e.timeStamp - d.t;
@@ -379,6 +390,8 @@ const SLIDE_SLOW = 0.4, SLIDE_FAST = 1.6, WEAK = 0.75, STRONG = 1.6;
  * px/ms: a pan tap with no slide is −30 dB and a phone's jolt lifts it, but a computer does not jolt (owner,
  * 2026-11-28: the pan played by mouse was very quiet). Weak ≈ −24 dB, middling ≈ −15, strong ≈ −5 (jawharp.js PAN_SLIDE).
  */
+/** Both mouse buttons at once: a strength of 2 (the most a phone's jolt gives) and the pan's fastest slide. */
+const SUPER = 2, SUPER_SPEED = 2.5, CHORD_MS = 120;
 const baseSpeed = (b) => (b <= 1 ? 0.16 + (0.45 - 0.16) * (b - WEAK) / (1 - WEAK) : 0.45 + (1.5 - 0.45) * (b - 1) / (STRONG - 1));
 const slideStrength = (v) => WEAK + (STRONG - WEAK) * Math.min(1, Math.max(0, (v - SLIDE_SLOW) / (SLIDE_FAST - SLIDE_SLOW)));
 /** A slide (screen px, y down) as a pluck's direction: the larger of the two moves decides; up or right is away. */

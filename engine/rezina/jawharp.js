@@ -868,9 +868,11 @@ export class JawHarp {
   /** A handpan's slide for the strike about to come (a take knows it with its hit). */
   slideFirst(speed) { this.slid = speed; this.slidEarly = true; }
 
-  pluckShape(dir, strength, speed = 0) {
+  pluckShape(dir, strength, speed = 0, jolt = 0) {
     if (this.fx === 'pan') { // the slide's speed, px/ms; it may come before its strike has reached us
       if (speed > 0) { this.slid = speed; this.slidEarly = !this.pending && this.since >= DIR_S; }
+      // a jolt told by the page (both mouse buttons: a computer does not jolt), as a late jolt of the phone
+      if (jolt > this.strength && this.since < DIR_S) this.strength = jolt;
       return;
     }
     if (this.pending) {
