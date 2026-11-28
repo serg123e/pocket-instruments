@@ -1,0 +1,16 @@
+/* A pocket instrument's page: the instrument fills the screen, a start notice over it until the first tap. */
+html, body { margin: 0; height: 100%; background: #101016; color: #eee; overflow: hidden; overscroll-behavior: none;
+  font: 16px system-ui, sans-serif; }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; }
+#stage { position: fixed; inset: 0; touch-action: none; }
+#stage canvas { display: block; margin: 0 auto; touch-action: none; }
+#safe { position: absolute; visibility: hidden; padding-top: env(safe-area-inset-top); }
+#start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 24px; text-align: center; pointer-events: none; }
+#start[hidden] { display: none; }
+#start strong { font-size: 1.9rem; }
+#start ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; color: #bbb; max-width: 26em; }
+#home { position: fixed; left: max(12px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top, 0px) + 16px); z-index: 50;
+  color: #fff9; font-size: 14px; text-decoration: none; }
+noscript { display: block; padding: 24px; }

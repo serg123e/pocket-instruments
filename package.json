@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/clip.mjs"
+    "test": "node test/clip.mjs && node test/pages.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.57.0"

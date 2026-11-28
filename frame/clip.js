@@ -6,7 +6,7 @@
 // show what the phone's sensors feel, so a viewer sees the moves the sound follows.
 //
 //   import { attachClip } from '../frame/clip.js';
-//   const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });
+//   const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // place: 'top-right' | 'bottom-left'
 //
 // `output` is the AudioNode the instrument sends to `audio.destination`; the recorder taps it too.
 
@@ -51,6 +51,7 @@ function sensors() {
 const CSS = `
 .pi-clip{position:fixed;z-index:50;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px);
   display:flex;gap:10px;align-items:center;font:600 14px system-ui,sans-serif;touch-action:none}
+.pi-clip.bottom-left{top:auto;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:calc(env(safe-area-inset-left,0px) + 12px);flex-direction:row-reverse}
 .pi-clip button{width:48px;height:48px;border-radius:50%;border:2px solid #fff8;background:#0008;color:#fff;
   display:grid;place-items:center;padding:0;cursor:pointer;font:inherit}
 .pi-clip button:focus-visible{outline:3px solid #6cf;outline-offset:2px}
@@ -70,7 +71,7 @@ const CSS = `
 .pi-sheet p{color:#fff;font:14px system-ui,sans-serif;margin:0}
 `;
 
-export function attachClip({ canvas, audio, output, title, seconds = 15, parent = document.body }) {
+export function attachClip({ canvas, audio, output, title, seconds = 15, parent = document.body, place = 'top-right' }) {
   const mime = pickMime();
   if (!mime || !canvas.captureStream && !HTMLCanvasElement.prototype.captureStream) return null;
 
@@ -82,7 +83,7 @@ export function attachClip({ canvas, audio, output, title, seconds = 15, parent 
   }
 
   const bar = document.createElement('div');
-  bar.className = 'pi-clip';
+  bar.className = `pi-clip ${place}`;
   bar.innerHTML = `<video muted playsinline hidden></video>
     <button class="cam" type="button" aria-label="Show my face in the clip" aria-pressed="false">◉</button>
     <button class="rec" type="button" aria-label="Record a clip"><i></i></button>`;

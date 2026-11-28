@@ -28,15 +28,34 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 
 1. This repo: licenses, README. (done)
 2. Shared instrument frame: ● record button, 9:16 clip, share, caption. (done)
-3. Four standalone pages: jaw-harp, hum-blade, handpan (Rezina's engine without its panel), v34head.
+3. Four standalone pages: jaw-harp, hum-blade, handpan (Rezina's engine without its panel), v34head. (done)
 4. Showcase page with four cards; enable GitHub Pages.
 5. Redirect rezina.d.123automate.it and v34head.d.123automate.it to the new pages.
+
+## Layout
+
+```
+engine/rezina/        Rezina's web engine, copied by `make sync-rezina` (committed files; VERSION = its commit)
+instruments/<slug>/   one page per instrument: jaw-harp, hum-blade, handpan (Rezina, data-solo), v34head (a copy,
+                      `make sync-v34head`, plus frame/v34-page.js)
+frame/                clip.js (the recorder), rezina-page.js / v34-page.js (start notice + clip button),
+                      instrument.css, demo.html
+```
+
+- **A Rezina instrument page** is `instruments/<slug>/index.html`: `<canvas id="band" data-solo="<sound>">` in
+  `#stage`, a `#start` notice (how to play), `<body data-title>`, then `frame/rezina-page.js`. `data-solo` is
+  `harp` (jaw harp) or a Rezina sound's link name (`harp-saber`, `harp-pan`): see `~/dev/rezina/web/CLAUDE.md`,
+  "Any sound alone in another page". Never edit `engine/` or `instruments/v34head/` here: change the source, commit
+  there, `make sync`.
+- `engine/rezina/jawharp-data.js` gets a "CC BY 4.0" first line on sync (the reeds' models).
+- v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
 ## Deploy
 
 Push to `main` → `.github/workflows/pages.yml` publishes the site (Pages source: GitHub Actions). It copies
-`frame/`, `instruments/`, `sounds/`, `index.html` and the licenses (not `test/`, not `node_modules`) and stamps
-every relative script URL (`'./x.js'`, `'../frame/x.js'`) with `?v=<commit>`: Cloudflare in front of
+`frame/`, `engine/`, `instruments/`, `sounds/`, `index.html` and the licenses (not `test/`, not `node_modules`) and
+stamps every relative script URL (`'x.js'`, `'./x.js'`, `'../../frame/x.js'`, also in `addModule` and `new URL`)
+with `?v=<commit>`: Cloudflare in front of
 123automate.it tells browsers to keep `.js` for 4 hours (pages 10 minutes), and a phone or Firefox otherwise
 plays with yesterday's scripts. Write script URLs as plain relative strings so the stamp finds them.
 
@@ -65,5 +84,6 @@ const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // nul
 npm i && npm test     # headless Chrome (/usr/bin/google-chrome or $CHROME), fake camera
 ```
 
-`test/clip.mjs` records 2 s of the demo and checks a 720×1280 video with sound; it writes composed frames to
+`test/pages.mjs` opens each instrument page, taps to start, records 2 s of playing and checks the clip has
+sound and the page threw nothing (screenshots in `test/out/`). `test/clip.mjs` records 2 s of the demo and checks a 720×1280 video with sound; it writes composed frames to
 `test/out/` (git-ignored) to look at. Sensors and the share sheet need a real phone over https.

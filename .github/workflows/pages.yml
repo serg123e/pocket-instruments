@@ -25,13 +25,16 @@ jobs:
         run: |
           v=${GITHUB_SHA::12}
           mkdir _site
-          cp -r frame README.md LICENSE LICENSE-sounds _site/
+          cp -r frame engine README.md LICENSE LICENSE-sounds _site/
           [ -d sounds ] && cp -r sounds _site/ || true
           for d in instruments; do [ -d "$d" ] && cp -r "$d" _site/ || true; done
           [ -f index.html ] && cp index.html _site/ || true
-          # relative script URLs only ('./x.js', '../frame/x.js'), in pages and in scripts' imports
-          find _site -name '*.html' -o -name '*.js' | xargs sed -i -E "s#(['\"]\.{1,2}/[^'\"]*\.js)(['\"])#\1?v=$v\2#g"
+          # relative script URLs ('x.js', './x.js', '../../frame/x.js'), in pages and in scripts' imports,
+          # addModule and new URL(...): never a full URL or a bare package name (no .js)
+          find _site -name '*.html' -o -name '*.js' | xargs sed -i -E "s#(['\"])((\.{1,2}/)*[A-Za-z0-9_][A-Za-z0-9_./-]*\.js)(['\"])#\1\2?v=$v\4#g"
           grep -q "clip.js?v=$v" _site/frame/demo.html
+          grep -q "rezina-page.js?v=$v" _site/instruments/hum-blade/index.html
+          grep -q "worklet.js?v=$v" _site/instruments/v34head/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deploy
