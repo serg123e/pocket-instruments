@@ -10,7 +10,8 @@ const notice = document.getElementById('start');
 /**
  * The bellows are a feeder: one way (the push) drives its air into the reservoir, the other way (the return) only
  * fills it again. A full stroke is STROKE of the reservoir. Which way pushes does not matter: rocking does both.
- *   - rocking the phone: ROCK_DEG of swing is a full stroke; slower than ROCK_STILL °/s is the hand's tremor;
+ *   - rocking the phone toward and away (its front-back tilt angle): ROCK_DEG of swing is a full stroke; slower than
+ *     ROCK_STILL °/s is the hand's tremor;
  *   - pushing the phone along its normal: PUSH_CM of travel is a full stroke (the speed from acceleration, leaking);
  *   - the strip on the left: its height is a full stroke, drag down to push, up to fill;
  *   - space: held, it pushes a full stroke in SPACE_S; let go, the feeder fills again in as long.
@@ -84,6 +85,7 @@ function release(id, note) {
 async function start() {
   if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
     try { await DeviceMotionEvent.requestPermission(); } catch { /* no sensors: the strip and the air floor */ }
+    try { await DeviceOrientationEvent.requestPermission?.(); } catch { /* the same */ }
   }
   if (navigator.audioSession) navigator.audioSession.type = 'playback';   // iOS: sound with the silent switch on
   audio = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
@@ -154,20 +156,31 @@ addEventListener('keyup', (e) => {
   if (note && keysDown.delete(e.key)) { send({ t: 'off', id: `k${e.key}` }); if (![...down.values()].some((d) => d.key && d.key.note === note)) lit.delete(note); }
 });
 
-// the bellows by the phone's moves
-let lastMotion = 0;
+// the bellows by the phone's moves. Rocking is read from the front-back tilt angle (deviceorientation beta), not the
+// gyroscope's rotationRate: on the owner's Android Chrome rotationRate.beta followed a tilt to the right (its axes
+// are named differently across browsers) and the reservoir filled by itself. The angle is the same everywhere, and a
+// sideways tilt does not change it.
+let lastMotion = 0, lastBeta = null, lastBetaAt = 0, orientAt = -1;
+addEventListener('deviceorientation', (e) => {
+  if (e.beta == null) return;
+  const now = e.timeStamp;
+  motionAt = orientAt = performance.now();
+  if (lastBeta !== null) {
+    const d = ((e.beta - lastBeta + 540) % 360) - 180, dt = Math.max(0.001, (now - lastBetaAt) / 1000);
+    // a jump of beta by ~180 is the phone passing over on its side (gamma's ±90), not a stroke
+    if (Math.abs(d) < 60 && Math.abs(d / dt) > ROCK_STILL) stroke(d / ROCK_DEG);
+  }
+  lastBeta = e.beta; lastBetaAt = now;
+});
+// without a tilt angle: pushing the phone along its normal
 addEventListener('devicemotion', (e) => {
-  const r = e.rotationRate, a = e.acceleration;
-  if ((r && r.beta != null) || (a && a.z != null)) motionAt = performance.now();
+  const a = e.acceleration;
+  if (!a || a.z == null || (orientAt >= 0 && performance.now() - orientAt < 1000)) return;
+  motionAt = performance.now();
   const now = e.timeStamp, dt = lastMotion ? Math.min(0.1, (now - lastMotion) / 1000) : 0.016;
   lastMotion = now;
-  // one sensor at a time feeds: the gyroscope where there is one (rocking also jolts the accelerometer)
-  if (r && r.beta != null) {
-    if (Math.abs(r.beta) > ROCK_STILL) stroke(r.beta * dt / ROCK_DEG);
-  } else if (a && a.z != null) {
-    pumpV = (pumpV + a.z * dt) * Math.exp(-dt / PUMP_LEAK_S);
-    if (Math.abs(pumpV) > 0.03) stroke(pumpV * 100 * dt / PUSH_CM);
-  }
+  pumpV = (pumpV + a.z * dt) * Math.exp(-dt / PUMP_LEAK_S);
+  if (Math.abs(pumpV) > 0.03) stroke(pumpV * 100 * dt / PUSH_CM);
 });
 
 let lastFrame = 0;

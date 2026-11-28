@@ -78,8 +78,10 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
 - **Bellows** (2026-11-28, after harmonium guides; owner: "softly a stroke in 4–6 s, loud on many reeds a short
   stroke every 2 s"): a one-way feeder and a spring reservoir.
   - Feeder (`harmonium.js` `stroke()`): one direction pushes what it holds into the reservoir, the other only fills it
-    again; a full stroke is 0.6 of the reservoir. Sources: rocking (gyroscope `rotationRate.beta`, 30° = a full
-    stroke, under 12 °/s ignored), else pushing along the normal (`acceleration.z` integrated, 6 cm), the strip
+    again; a full stroke is 0.6 of the reservoir. Sources: rocking (the front-back tilt angle, `deviceorientation`
+    beta, 30° = a full stroke, under 12 °/s ignored; not `rotationRate.beta`: on the owner's Android Chrome it
+    followed a tilt to the right and filled the reservoir), else pushing along the normal (`acceleration.z`
+    integrated, 6 cm), the strip
     (its height, down pushes), space (a stroke in 0.5 s; without motion sensors the feeder refills by itself).
   - Reservoir (`worklet.js`, 0 … 1, the rest lost through the safety valve): pressure 0.4 + 0.7 · volume (soft when
     low, loud when full), gone under 0.08; a push adds 0.15 per volume/s (a 0.12 s stroke ≈ +4 dB accent, a normal
