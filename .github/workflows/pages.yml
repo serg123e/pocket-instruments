@@ -25,6 +25,7 @@ jobs:
           v=${GITHUB_SHA::12}
           mkdir _site
           cp -r frame engine README.md LICENSE LICENSE-sounds _site/
+          mkdir _site/img && cp img/*.webp img/share.png _site/img/   # the cards and the share picture, not the raw shots
           [ -d sounds ] && cp -r sounds _site/ || true
           for d in instruments; do [ -d "$d" ] && cp -r "$d" _site/ || true; done
           [ -f index.html ] && cp index.html _site/ || true

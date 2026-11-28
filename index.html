@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pocket instruments — 123automate</title>
+<meta name="description" content="Musical instruments you play with the whole phone: a jaw harp you breathe by moving the phone, a humming blade you swing, a handpan, two modems shaking hands. In the browser, no install.">
+<meta name="theme-color" content="#0d0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0f14'/%3E%3Cpath d='M9 24 C 9 10, 23 10, 23 24' stroke='%23f0b45a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<meta property="og:title" content="Pocket instruments">
+<meta property="og:description" content="Instruments you play with the whole phone: tilt it, swing it, pump it. In the browser, no install.">
+<meta property="og:image" content="https://123automate.it/pocket-instruments/img/share.png">
+<meta property="og:url" content="https://123automate.it/pocket-instruments/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap">
+<style>
+  /* One dark room, four lit instruments: each card takes its instrument's own colour. */
+  :root {
+    --ground: #0d0f14; --ink: #ece8e0; --muted: #9aa0ad; --line: #232733; --card: #141821;
+    --display: "Bricolage Grotesque", system-ui, sans-serif; --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.55 var(--body);
+    padding: max(28px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 40px max(18px, env(safe-area-inset-left)); }
+  main { max-width: 1080px; margin: 0 auto; display: grid; gap: 36px; }
+  header { display: grid; gap: 12px; max-width: 44em; }
+  .by { font-size: 14px; color: var(--muted); letter-spacing: .04em; }
+  .by a { color: inherit; }
+  h1 { font: 800 clamp(2.6rem, 8vw, 5rem)/0.95 var(--display); margin: 0; letter-spacing: -.02em; text-wrap: balance; }
+  .lead { font-size: clamp(1.05rem, 2.6vw, 1.3rem); margin: 0; color: #d6d2ca; }
+  .hint { margin: 0; color: var(--muted); font-size: 15px; }
+  .phone { display: none; border: 1px dashed var(--line); border-radius: 12px; padding: 10px 14px; color: var(--muted); font-size: 15px; }
+  .phone b { color: var(--ink); font-weight: 600; }
+  @media (pointer: fine) { .phone { display: block; } }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, calc(50% - 7px)), 1fr)); gap: 14px; }
+  .card { --c: #f0b45a; display: grid; grid-template-rows: auto 1fr; background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+  .card:hover, .card:focus-visible { border-color: var(--c); transform: translateY(-2px); outline: none; }
+  .card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; background: #101016; }
+  .card div { padding: 12px 14px 14px; display: grid; gap: 6px; align-content: start; }
+  .card h2 { font: 800 clamp(1.15rem, 3.6vw, 1.45rem)/1.1 var(--display); margin: 0; color: var(--c); }
+  .card p { margin: 0; font-size: clamp(13px, 3.4vw, 15px); color: #c9c5bd; }
+  .card .go { margin-top: 6px; font-weight: 600; font-size: 15px; color: var(--c); }
+  .harp { --c: #f0b45a; } .blade { --c: #7be37b; } .pan { --c: #d9c08f; } .v34 { --c: #e07be2; }
+
+  footer { border-top: 1px solid var(--line); padding-top: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 14px; }
+  footer p { margin: 0; max-width: 60em; }
+  footer a { color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="by">by <a href="https://123automate.it/">123automate</a> · <a href="https://github.com/phonomena">Phonomena</a></span>
+    <h1>Pocket instruments</h1>
+    <p class="lead">Instruments you play with the whole phone. Tilt it, swing it, pump it like bellows: the sensors are part of the instrument. They run in the browser, nothing to install.</p>
+    <p class="hint">Sound on. Every instrument records a short vertical clip of what you play (● at the top), ready to share.</p>
+    <p class="phone">They are made for a phone: open <b>123automate.it/pocket-instruments</b> there. On a computer you play with the mouse.</p>
+  </header>
+
+  <section class="grid" aria-label="Instruments">
+    <a class="card harp" href="instruments/jaw-harp/">
+      <img src="img/jaw-harp.webp" width="600" height="800" alt="A cut-away mouth with a jaw harp's reed at the lips">
+      <div><h2>Jaw harp</h2><p>Pluck the reed, your finger is the tongue. Moving the phone is your breath, its lie opens the lips.</p><span class="go">Play →</span></div>
+    </a>
+    <a class="card blade" href="instruments/hum-blade/">
+      <img src="img/hum-blade.webp" width="600" height="800" alt="A glowing green blade swung across the screen">
+      <div><h2>Hum blade</h2><p>Tap to light it, swing the phone to swing it, stop short to clash. Lunge, stab, salute.</p><span class="go">Play →</span></div>
+    </a>
+    <a class="card pan" href="instruments/handpan/">
+      <img src="img/handpan.webp" width="600" height="800" alt="A handpan seen from above, three notes lit">
+      <div><h2>Handpan</h2><p>Nine notes of D Kurd. Where and how hard you strike sets the sound; a finger kept down damps it.</p><span class="go">Play →</span></div>
+    </a>
+    <a class="card v34" href="instruments/v34head/">
+      <img src="img/v34head.webp" width="600" height="800" alt="Two modems' handshake as a glowing spectrogram">
+      <div><h2>v34head</h2><p>Two dial-up modems shaking hands, as an instrument: hold to probe, let go to train, tilt to bend.</p><span class="go">Play →</span></div>
+    </a>
+  </section>
+
+  <footer>
+    <p>New instruments come every week or two. The harmonium is next: pump the bellows by moving the phone.</p>
+    <p>Open source: <a href="https://github.com/serg123e/pocket-instruments">github.com/serg123e/pocket-instruments</a>. Code MIT; sounds and instrument models CC BY 4.0 — credit "Sound: Pocket instruments by 123automate".</p>
+  </footer>
+</main>
+</body>
+</html>

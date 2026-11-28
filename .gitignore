@@ -1,2 +1,4 @@
 node_modules/
 test/out/
+img/*.png
+!img/share.png

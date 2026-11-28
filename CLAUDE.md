@@ -29,7 +29,7 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 1. This repo: licenses, README. (done)
 2. Shared instrument frame: ● record button, 9:16 clip, share, caption. (done)
 3. Four standalone pages: jaw-harp, hum-blade, handpan (Rezina's engine without its panel), v34head. (done)
-4. Showcase page with four cards; enable GitHub Pages.
+4. Showcase page with four cards; enable GitHub Pages. (done)
 5. Redirect rezina.d.123automate.it and v34head.d.123automate.it to the new pages.
 
 ## Layout
@@ -52,10 +52,20 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
   `rezina-page.js` through `window.rezinaHarp`); without it Rezina's plain jaw harp played.
 - v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
+## Showcase (`index.html`)
+
+Four cards (picture 3:4, name in the instrument's colour, one line on how it is played, "Play →"), a note for
+desktop visitors (`pointer: fine`) to open it on a phone, the licenses and the GitHub link. `img/share.png` is the
+link preview (og:image, 1200×630). Pictures: `node tools/shots.mjs` catches each instrument mid-play in headless
+Chrome (clip buttons and back link hidden) as `img/<slug>.png` (git-ignored), then `python3 tools/shots.py` crops
+the cards (`TOP`: where on the screen the instrument is) to `img/<slug>.webp` and builds `share.png`. A new
+instrument: a gesture in `PLAY` (shots.mjs), a `TOP` (shots.py), a card in `index.html`. Later the pictures may
+become short clips recorded with the instrument's own ● button.
+
 ## Deploy
 
 Push to `main` → `.github/workflows/pages.yml` publishes the site (Pages source: GitHub Actions). It copies
-`frame/`, `engine/`, `instruments/`, `sounds/`, `index.html` and the licenses (not `test/`, not `node_modules`) and
+`frame/`, `engine/`, `instruments/`, `sounds/`, `index.html`, `img/*.webp` + `img/share.png` and the licenses (not `test/`, not `node_modules`) and
 stamps every relative script URL (`'x.js'`, `'./x.js'`, `'../../frame/x.js'`, also in `addModule` and `new URL`)
 with `?v=<commit>`: Cloudflare in front of
 123automate.it tells browsers to keep `.js` for 4 hours (pages 10 minutes), and a phone or Firefox otherwise
