@@ -75,10 +75,18 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
   CC BY-SA 4.0; a held note, Eskiwiki, CC BY-SA 4.0; not kept here). `node tools/harmonium-render.mjs out.wav`
   renders the same scale from the worklet and `tools/harmonium-compare.py` compares it note by note: 7.5 dB rms over
   16 harmonics (the recordings' own stray is 5.6, ours 4: ~6.9 is the floor), spectral centre 3.3 vs 3.5 harmonics.
-- **Bellows**: a reservoir (`air`, 0 … 1.6). Inflow from rocking the phone toward and away (gyroscope `rotationRate.beta`,
-  120 °/s full), pushing it along its normal (`acceleration.z` integrated, as Rezina's BreathPump), dragging the
-  strip on the left, or the space bar; out through the reeds (0.28 per key held, 0.35 idle). Not pumped, it fades in
-  1–3 s. A device that sends no motion gets an air floor (0.75) after 1.5 s: on a computer the bellows pump themselves.
+- **Bellows** (2026-11-28, after harmonium guides; owner: "softly a stroke in 4–6 s, loud on many reeds a short
+  stroke every 2 s"): a one-way feeder and a spring reservoir.
+  - Feeder (`harmonium.js` `stroke()`): one direction pushes what it holds into the reservoir, the other only fills it
+    again; a full stroke is 0.6 of the reservoir. Sources: rocking (gyroscope `rotationRate.beta`, 30° = a full
+    stroke, under 12 °/s ignored), else pushing along the normal (`acceleration.z` integrated, 6 cm), the strip
+    (its height, down pushes), space (a stroke in 0.5 s; without motion sensors the feeder refills by itself).
+  - Reservoir (`worklet.js`, 0 … 1, the rest lost through the safety valve): pressure 0.4 + 0.7 · volume (soft when
+    low, loud when full), gone under 0.08; a push adds 0.15 per volume/s (a 0.12 s stroke ≈ +4 dB accent, a normal
+    one ≈ +1.4 dB: the pulse of each stroke). Out (0.12 + 0.06 · voices) · √pressure per second, drones count.
+  - Measured offline (`node` on the worklet): one key, a stroke every 5 s holds; three keys every 2 s holds; plus both
+    drones it slowly empties; three keys not pumped sink 4 dB in 4 s and stop at 5.5 s.
+  - A device that sends no motion for 1.5 s: the worklet holds the reservoir at 0.6 itself (`auto`).
 - **Keys**: two rows, C4–C5 below, C5–C6 above, named in sargam (Sa re Re ga Ga ma Ma Pa dha Dha ni Ni) and letters;
   a finger sliding to the next key plays it; Sa and Pa drones (C3, G3); a computer's keys A W S E D F T G Y H U J K.
 

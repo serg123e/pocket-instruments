@@ -7,12 +7,17 @@ const canvas = document.getElementById('band');
 const ctx = canvas.getContext('2d');
 const notice = document.getElementById('start');
 
-/** Rocking the phone this fast, °/s, is a full pump; pushing it along its normal at PUMP_MPS m/s too. */
-const ROCK_FULL = 120, PUMP_MPS = 0.2, PUMP_LEAK_S = 1, SMOOTH_S = 0.12;
-/** A device that sends no motion within this long gets an air floor: the bellows pump themselves. */
-const NO_MOTION_S = 1.5, AUTO_AIR = 0.75;
-/** Dragging the strip this fast, px/ms, is a full pump. */
-const STRIP_FULL = 1.2;
+/**
+ * The bellows are a feeder: one way (the push) drives its air into the reservoir, the other way (the return) only
+ * fills it again. A full stroke is STROKE of the reservoir. Which way pushes does not matter: rocking does both.
+ *   - rocking the phone: ROCK_DEG of swing is a full stroke; slower than ROCK_STILL °/s is the hand's tremor;
+ *   - pushing the phone along its normal: PUSH_CM of travel is a full stroke (the speed from acceleration, leaking);
+ *   - the strip on the left: its height is a full stroke, drag down to push, up to fill;
+ *   - space: held, it pushes a full stroke in SPACE_S; let go, the feeder fills again in as long.
+ */
+const STROKE = 0.6, ROCK_DEG = 30, ROCK_STILL = 12, PUSH_CM = 6, PUMP_LEAK_S = 1, SPACE_S = 0.5;
+/** A device that sends no motion within this long: the bellows pump themselves (worklet AUTO_HOLD). */
+const NO_MOTION_S = 1.5;
 
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const SARGAM = { 0: 'Sa', 1: 're', 2: 'Re', 3: 'ga', 4: 'Ga', 5: 'ma', 6: 'Ma', 7: 'Pa', 8: 'dha', 9: 'Dha', 10: 'ni', 11: 'Ni' };
@@ -24,11 +29,14 @@ const KEYS = { a: 60, w: 61, s: 62, e: 63, d: 64, f: 65, t: 66, g: 67, y: 68, h:
 
 let W = 0, H = 0, dpr = 1, keys = [], strip = null, droneBtns = [], gauge = null;
 let audio = null, node = null;
-let air = 0.7, held = 0;
+let air = 0.5, held = 0;
 const down = new Map();       // pointer id → { key, drone, strip, y, t }
 const lit = new Set();        // notes sounding from keys
 const drones = new Set();
-let rock = 0, pumpV = 0, pumpLin = 0, stripAir = 0, motionAt = -1, startedAt = 0, auto = 0;
+let pumpV = 0, motionAt = -1, startedAt = 0, auto = 0;
+let feeder = 1;               // how much of a stroke the feeder holds (0 … 1)
+let pushed = 0;               // stroke shares pushed since the last frame
+let flow = 0;                 // reservoir volumes per second, smoothed over a frame or two
 
 function layout() {
   dpr = window.devicePixelRatio || 1;
@@ -107,8 +115,7 @@ canvas.addEventListener('pointermove', (e) => {
   const d = down.get(e.pointerId);
   if (!d) return;
   if (d.strip) {
-    const v = Math.abs(e.clientY - d.y) / Math.max(1, e.timeStamp - d.t);
-    stripAir = Math.max(stripAir, Math.min(1.5, v / STRIP_FULL));
+    stroke((e.clientY - d.y) / strip.h);
     d.y = e.clientY; d.t = e.timeStamp;
     return;
   }
@@ -130,6 +137,10 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const keysDown = new Set();
 let spaceAir = 0;
+/** One move of the feeder by `share` of a full stroke: plus pushes what it holds, minus fills it again. */
+function stroke(share) {
+  if (share > 0) { const out = Math.min(feeder, share); feeder -= out; pushed += out; } else feeder = Math.min(1, feeder - share);
+}
 addEventListener('keydown', async (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (!audio) await start();
@@ -150,28 +161,34 @@ addEventListener('devicemotion', (e) => {
   if ((r && r.beta != null) || (a && a.z != null)) motionAt = performance.now();
   const now = e.timeStamp, dt = lastMotion ? Math.min(0.1, (now - lastMotion) / 1000) : 0.016;
   lastMotion = now;
-  if (r && r.beta != null) rock += (Math.abs(r.beta) / ROCK_FULL - rock) * (1 - Math.exp(-dt / SMOOTH_S));
-  if (a && a.z != null) {
+  // one sensor at a time feeds: the gyroscope where there is one (rocking also jolts the accelerometer)
+  if (r && r.beta != null) {
+    if (Math.abs(r.beta) > ROCK_STILL) stroke(r.beta * dt / ROCK_DEG);
+  } else if (a && a.z != null) {
     pumpV = (pumpV + a.z * dt) * Math.exp(-dt / PUMP_LEAK_S);
-    pumpLin += (Math.abs(pumpV) - pumpLin) * (1 - Math.exp(-dt / SMOOTH_S));
+    if (Math.abs(pumpV) > 0.03) stroke(pumpV * 100 * dt / PUSH_CM);
   }
 });
 
+let lastFrame = 0;
 function frame() {
   const now = performance.now();
-  stripAir *= 0.9;
-  if (audio && now - startedAt > NO_MOTION_S * 1000 && (motionAt < 0 || now - motionAt > 3000)) auto = AUTO_AIR; else auto = 0;
-  const inflow = Math.max(Math.min(1.5, rock), Math.min(1.5, (pumpLin / PUMP_MPS) ** 1.5), stripAir, spaceAir);
-  send({ t: 'air', inflow, auto });
-  draw(inflow);
+  const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
+  lastFrame = now;
+  if (spaceAir) stroke(dt / SPACE_S); else if (!down.size || ![...down.values()].some((d) => d.strip)) feeder = Math.min(1, feeder + (motionAt < 0 ? dt / SPACE_S : 0));
+  if (audio && now - startedAt > NO_MOTION_S * 1000 && (motionAt < 0 || now - motionAt > 3000)) auto = 1; else auto = 0;
+  flow += (STROKE * pushed / dt - flow) * 0.6;
+  pushed = 0;
+  send({ t: 'air', inflow: flow, auto });
+  draw(flow);
   requestAnimationFrame(frame);
 }
 
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function draw(inflow) {
   ctx.fillStyle = '#17120e'; ctx.fillRect(0, 0, W, H);
-  // the bellows: folds that open with the air in the reservoir
-  const s = strip, folds = 9, open = Math.min(1, air / 1.2);
+  // the bellows: folds open as the feeder fills, close as it pushes
+  const s = strip, folds = 9, open = feeder;
   ctx.fillStyle = '#2a1d14'; rr(s.x + 6, s.y, s.w - 10, s.h, 8); ctx.fill();
   for (let i = 0; i < folds; i++) {
     const y = s.y + 10 + (i + 0.5) * (s.h - 20) / folds, d = 4 + 10 * open;
@@ -184,7 +201,7 @@ function draw(inflow) {
   // the air gauge
   const g = gauge;
   ctx.fillStyle = '#2a1d14'; rr(g.x, g.y, g.w, g.h, 7); ctx.fill();
-  ctx.fillStyle = air < 0.08 ? '#c0583a' : '#e0a84c'; rr(g.x, g.y, Math.max(6, g.w * Math.min(1, air / 1.4)), g.h, 7); ctx.fill();
+  ctx.fillStyle = air < 0.08 ? '#c0583a' : '#e0a84c'; rr(g.x, g.y, Math.max(6, g.w * Math.min(1, air)), g.h, 7); ctx.fill();
   ctx.fillStyle = '#e8d7bf'; ctx.textAlign = 'left'; ctx.font = '12px system-ui, sans-serif';
   ctx.fillText(air < 0.08 && held ? 'no air: pump the bellows' : `air${inflow > 0.05 ? ' ↑' : ''}`, g.x + 4, g.y - 6);
   // drones

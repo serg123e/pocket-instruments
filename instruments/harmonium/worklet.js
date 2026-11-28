@@ -1,16 +1,28 @@
 // The harmonium's sound (MIT). Two reeds per key read one period of the note from a table built from the fitted
 // timbre (sounds/harmonium.js): a soft table and a full one, mixed by the air pressure, which also sets how loud.
-// The bellows fill a reservoir; every key held lets air out through its reeds, so with nothing pumping the sound
-// fades over a second or three, as on the instrument.
+// The bellows, as on the instrument: the hand's push drives a stroke of air into a reservoir whose spring sets the
+// pressure, so the tone stays even while there is air in it; pushing hard adds an accent; every reed sounding lets
+// air out, so with nothing pumping the sound sinks and stops in a few seconds.
 import { HARMONIUM as H } from '../../sounds/harmonium.js';
 
 const TABLE = 2048;
 const LOW = 36, HIGH = 96;          // MIDI notes with tables (C2 … C7)
 const MAX_H = 120;
-/** Reservoir: inflow 1 (a full pump) holds it at ~1 with three keys down. */
-const AIR_IN = 1.4, LEAK_IDLE = 0.35, LEAK_KEY = 0.28, AIR_MAX = 1.6;
+/**
+ * The reservoir holds 1; the page sends its strokes as `inflow`, reservoir volumes per second (a full stroke is
+ * 0.6). Air goes out at (LEAK_IDLE + LEAK_REED · reeds) · √pressure per second, so that (the owner's rule of thumb,
+ * 2026-11-28, from harmonium guides): softly on one key a full stroke lasts ~5 s, loud on three reeds ~2 s.
+ */
+const LEAK_IDLE = 0.12, LEAK_REED = 0.06;
+/** The spring: pressure SPRING_P0 + SPRING_K · volume (soft when low, loud when full), gone as the reservoir empties. */
+const SPRING_P0 = 0.4, SPRING_K = 0.7, EMPTY = 0.08;
+/** A push adds this much pressure per reservoir-volume-per-second it drives (a hard stroke: ~+3 dB); smoothed. */
+const PUSH_P = 0.15, PRESS_S = 0.03;
+/** With no motion sensors the bellows keep the reservoir about here by themselves. */
+const AUTO_HOLD = 0.6;
 /** Below this pressure the reeds do not speak. */
 const SPEAK = 0.04;
+const AIR_MAX = 1.6;
 const OUT_GAIN = 0.16;
 
 const hzOf = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -56,7 +68,8 @@ class Harmonium extends AudioWorkletProcessor {
     this.sr = sampleRate;
     this.tables = new Map();
     this.voices = new Map();       // id → voice (keys and drones)
-    this.air = 0.7;                // the reservoir starts with some air: the first key sounds at once
+    this.air = 0.5;                // the reservoir's volume (0 … 1): half full, so the first key sounds at once
+    this.p = 0;                    // the pressure on the reeds
     this.inflow = 0;
     this.auto = 0;                 // an air floor for devices without motion sensors
     this.noise = { b0: 0, b1: 0, b2: 0, a1: 0, a2: 0, z1: 0, z2: 0, seed: 12345 };
@@ -99,10 +112,15 @@ class Harmonium extends AudioWorkletProcessor {
     // the reservoir: what the bellows bring in, what the speaking reeds let out
     let held = 0;
     for (const v of this.voices.values()) if (v.on) held++;
-    const inflow = Math.max(this.inflow, this.auto);
-    this.air += (AIR_IN * inflow - (LEAK_IDLE + LEAK_KEY * held) * this.air) * dt;
-    this.air = Math.min(AIR_MAX, Math.max(0, this.air));
-    const p = this.air, speak = p > SPEAK ? Math.min(1, (p - SPEAK) / 0.15) : 0;
+    const v = this.air, room = Math.min(1, Math.max(0, v / EMPTY));
+    const spring = (SPRING_P0 + SPRING_K * v) * room * room * (3 - 2 * room);
+    const target = Math.min(AIR_MAX, spring + PUSH_P * this.inflow * (v > 0.02 ? 1 : 0.5));
+    this.p += (target - this.p) * (1 - Math.exp(-dt / PRESS_S));
+    let inflow = this.inflow;
+    if (this.auto && v < AUTO_HOLD) inflow = Math.max(inflow, 2 * (AUTO_HOLD - v) + 0.3);
+    // the safety valve: a full reservoir lets the rest go
+    this.air = Math.min(1, Math.max(0, v + (inflow - (LEAK_IDLE + LEAK_REED * held) * Math.sqrt(this.p)) * dt));
+    const p = this.p, speak = p > SPEAK ? Math.min(1, (p - SPEAK) / 0.15) : 0;
     const level = OUT_GAIN * speak * Math.pow(Math.min(p, AIR_MAX), 0.8);
     const mix = Math.min(1, Math.max(0, p)) ** 0.7;   // soft table … full table
     const up = 1 - Math.exp(-dt / H.attackS), down = 1 - Math.exp(-dt / H.releaseS);
@@ -137,7 +155,7 @@ class Harmonium extends AudioWorkletProcessor {
       L[i] = Math.tanh(s * 1.2) / 1.2;   // several keys at full air stay under 1
     }
     if (R !== L) R.set(L);
-    if ((this.tick++ & 7) === 0) this.port.postMessage({ t: 'air', air: p, held });
+    if ((this.tick++ & 7) === 0) this.port.postMessage({ t: 'air', air: this.air, p, held });
     return true;
   }
 }
