@@ -298,6 +298,9 @@ surface.addEventListener('pointerdown', (e) => {
   }
   p.mouse = e.pointerType === 'mouse';
   p.type = e.pointerType;
+  p.downAt = performance.now();
+  p.w = e.width; p.h = e.height;
+  if (panMode()) setTimeout(() => { if (fingers.get(e.pointerId) === p) sendLive(); }, PRESS_AFTER_MS + 5);   // starts damping if still down
   fingers.set(e.pointerId, p);
   updateBand();
   if (harpMode()) {
@@ -343,6 +346,7 @@ surface.addEventListener('pointermove', (e) => {
     return;
   }
   Object.assign(f, pointer(e));
+  f.w = e.width; f.h = e.height;
   // a finger sliding just after it landed tells the pluck's direction (see pointerdown)
   const d = f.down;
   // both mouse buttons (the second one comes as a move with buttons 3): the hardest strike, as a phone struck
@@ -387,7 +391,7 @@ const DIR_MIN_PX = 12, DIR_WINDOW_MS = 120;
  * pluck with a wide swing, a slow one a weak pluck; a plain tap with hardly any slide stays at 1, a middling one
  * (owner, 2026-11-26). Slow is SLIDE_SLOW px/ms and below, quick SLIDE_FAST and above.
  */
-const SLIDE_SLOW = 0.4, SLIDE_FAST = 1.6, WEAK = 0.75, STRONG = 1.6;
+const SLIDE_SLOW = 0.4, SLIDE_FAST = 1.6, WEAK = 0.5, STRONG = 1.6;   // WEAK 0.75 until 2026-11-28: the harp hardly told weak from strong
 /**
  * A mouse button's or a pen's strength (WEAK … 1 … STRONG) as the slide speed the handpan takes its loudness from,
  * px/ms: a pan tap with no slide is −30 dB and a phone's jolt lifts it, but a computer does not jolt (owner,
@@ -763,7 +767,25 @@ function sendLive() {
     shape[1 + 2 * i] = p.x / W;
     shape[2 + 2 * i] = p.y / H;
   });
-  send({ t: 'live', tension, bend, gate, aim: aimNow, shape });
+  send({ t: 'live', tension, bend, gate, aim: aimNow, shape, press: pressOf() });
+}
+
+/**
+ * The handpan damped by a finger kept down (owner, 2026-11-28): a finger still down PRESS_AFTER_MS after it struck
+ * lies on the pan, and the larger its touch the quicker the notes die (PointerEvent width × height, the touch's
+ * size: PRESS_SMALL … PRESS_LARGE px across → 0.15 … 1). Where the device does not tell the size (a mouse, most
+ * pens, iOS: 1 × 1 or 0) it damps at 0.5. A strike that bounces off at once does not damp its own note.
+ */
+const PRESS_AFTER_MS = 150, PRESS_SMALL = 8, PRESS_LARGE = 45;
+function pressOf() {
+  if (!panMode()) return 0;
+  let most = 0;
+  for (const f of fingers.values()) {
+    if (!f.downAt || performance.now() - f.downAt < PRESS_AFTER_MS) continue;
+    const d = Math.sqrt((f.w || 0) * (f.h || 0));
+    most = Math.max(most, d <= 2 ? 0.5 : clamp((d - PRESS_SMALL) / (PRESS_LARGE - PRESS_SMALL), 0.15, 1));
+  }
+  return most;
 }
 
 /** Rebuilds the band from the fingers and pushes tension/bend to the engine. */

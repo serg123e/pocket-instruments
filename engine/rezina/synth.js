@@ -1020,6 +1020,12 @@ export const Frame = {
    * height, signed; Frame.TILT_Y is its size only), 0 in older takes. The saber's salute and draw read it. The fourth point's y.
    */
   UP: 12 + 9,
+  /**
+   * A handpan's frame: a finger kept down damps the ringing notes, as a hand left on a pan does (owner, 2026-11-28):
+   * 0 = no finger kept down, else 0.15 … 1 by the size of the finger's touch (0.5 where the device does not tell it).
+   * 0 in older takes. The fifth point's x.
+   */
+  PRESS: 12 + 10,
   BLOW_BASE: 10,
   EV_NONE: 0,
   /** drum hit: EV_A = tune 0..1, EV_B = loudness */
@@ -1082,6 +1088,7 @@ export class Voice {
     c.spin = harpFrame ? frames[off + Frame.SPIN] : 0;
     c.acc = harpFrame ? frames[off + Frame.ACC] : 0;
     c.up = harpFrame ? frames[off + Frame.UP] : 0;
+    c.press = harpFrame ? frames[off + Frame.PRESS] : 0;
     const blow = harpFrame ? frames[off + Frame.BLOW] : 0;
     c.blowOn = blow > 0;
     c.blow = blow > 0 ? blow - Frame.BLOW_BASE : 0;

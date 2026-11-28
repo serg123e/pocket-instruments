@@ -122,7 +122,7 @@ export class Engine {
   command(m) {
     switch (m.t) {
       case 'live':
-        this.tension = m.tension; this.bend = m.bend; this.gate = m.gate; this.aim = m.aim;
+        this.tension = m.tension; this.bend = m.bend; this.gate = m.gate; this.aim = m.aim; this.press = m.press || 0;
         this.shape.set(m.shape);
         break;
       // a mouse outside the mouth (app.js mouseExtras): the tip held out, the breath led by hand, the mouse's own shaking
@@ -367,7 +367,10 @@ export class Engine {
       live[Frame.EV_X] = hit[2];
       live[Frame.EV_Y] = hit[3];
     }
-    if (MODES[tracks[this.selected].mode].harp) live[Frame.SLIDE] = hit && hit[5] > 0 ? hit[5] : 0; // a band's frame has a point there
+    if (MODES[tracks[this.selected].mode].harp) {
+      live[Frame.SLIDE] = hit && hit[5] > 0 ? hit[5] : 0; // a band's frame has a point there
+      live[Frame.PRESS] = this.press || 0;                // a finger kept down on the handpan (app.js pressOf)
+    }
 
     toneL.fill(0); toneR.fill(0); drumL.fill(0); drumR.fill(0);
     const tempo = this.bpm;

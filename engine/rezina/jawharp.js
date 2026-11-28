@@ -317,7 +317,15 @@ const GLIDE_S = 0.015;
  * A strength told by the slide (pluckShape) is the reed's swing, so it moves the whole ring too, not only the hard
  * pluck's short extra: SWING_DB per unit of strength (a quick slide, 1.6: +3.6 dB; a slow one, 0.75: −1.5 dB).
  */
-const SWING_DB = 6;
+const SWING_DB = 9;   // 6 until 2026-11-28: by mouse weak … hardest spanned ~5 dB, too little to hear (owner)
+/**
+ * A harder pluck is also brighter, as a reed swung wider is (owner, 2026-11-28, with SWING_DB 6 → 9 and app.js WEAK
+ * 0.75 → 0.5): BRIGHT_DB per unit of strength on the harmonics above BRIGHT_FROM_HZ, full from 3 octaves up, dying
+ * away over BRIGHT_S. A hard pluck's extra loudness is mostly eaten by the reed's ceiling and the limiter, so the
+ * scale reaches down instead: measured (Classic, C2) weak 0.5 … hardest 2 is −25 … −13.6 dB over the first 100 ms
+ * (was ~5 dB), −22.5 … −16.8 over 100–400 ms, and 2.3 dB more of the sound above 1.5 kHz.
+ */
+const BRIGHT_DB = 16, BRIGHT_FROM_HZ = 400, BRIGHT_S = 0.25;
 /** Pluck strength from the phone's shaking: 1 (still) … 2 (+12 dB), full from a light shake. */
 export const pluckOf = (shake) => 1 + Math.min(1, 2.5 * Math.max(0, shake));
 /**
@@ -560,6 +568,9 @@ export class JawHarp {
     // As fitted, a pluck on a ringing reed came out duller and quieter than the tone before it.
     this.pr = pr.db.map((row) => Float32Array.from({ length: K }, (_, k) =>
       logInterp(Math.log2((k + 1) * f0), lf, row) * ((k + 1) * f0 < 600 ? PLUCK_LOW : PLUCK_TOP)));
+    // where a hard pluck's brightness falls (BRIGHT_DB): 0 below BRIGHT_FROM_HZ, 1 from 3 octaves up
+    this.brightShape = Float32Array.from({ length: K }, (_, k) => Math.min(1, Math.max(0, Math.log2((k + 1) * f0 / BRIGHT_FROM_HZ) / 3)));
+    this.sharp = 0;
     // An unearthly reed (REEDS.wild): its odd harmonics stand over the even ones by `odd` dB each way (a hollow
     // tone), and its overtones are a little sharp, the higher the more (`stretch`: overtone n at
     // n √(1 + stretch n²) of the note, as a stiff bar's are), so the wave never repeats and shimmers.
@@ -772,7 +783,8 @@ export class JawHarp {
       this.swell += (want - this.swell) * (1 - Math.exp(-dt / (want > this.swell ? 0.25 : 0.8)));
       // the tunnel takes the phone lying flat (all) … upright (none)
       this.room.follow(c.tiltY, dt);
-      const muteTo = Math.min(1, Math.max(0, (-c.tiltX - PAN_MUTE_FROM) / (PAN_MUTE_TILT - PAN_MUTE_FROM)));
+      // tilted left, or a finger kept down on the pan (c.press: the larger its touch, the quicker), whichever damps more
+      const muteTo = Math.max(c.press || 0, Math.min(1, Math.max(0, (-c.tiltX - PAN_MUTE_FROM) / (PAN_MUTE_TILT - PAN_MUTE_FROM))));
       this.mute += (muteTo - this.mute) * (1 - Math.exp(-dt / PAN_MUTE_LAG_S));
       // a damped note is not held by the moving phone either
       const sw = this.swell, mu = this.mute, more = weightDb(sw), t = this.time;
@@ -884,7 +896,8 @@ export class JawHarp {
     // the ring is sounding already: the change glides in over ~40 ms (GLIDE_S), a step would be heard as one
     if (dir === 'out' && !this.outward) { this.outward = true; this.levelOwed += OUT_DB; }
     if (strength > 0 && strength !== this.strength) {
-      this.hardOwed += 12 * (strength - this.strength); this.levelOwed += SWING_DB * (strength - this.strength); this.strength = strength;
+      this.hardOwed += 12 * (strength - this.strength); this.levelOwed += SWING_DB * (strength - this.strength);
+      this.sharp += BRIGHT_DB * (strength - this.strength); this.strength = strength;
     }
   }
   pluckDir(dir) { this.pluckShape(dir, 0); }
@@ -907,6 +920,7 @@ export class JawHarp {
       this.swingDb = 0;
       this.levelOwed = 0; this.hardOwed = 0;
       this.hard = 12 * (this.strength - 1);
+      this.sharp = BRIGHT_DB * (this.strength - 1);
       this.since = 0;
       this.seed = (this.seed * 1664525 + 1013904223) >>> 0; // own dice: a track sounds the same every time it is loaded
       this.cross = TONGUE_CROSS_S + TONGUE_SLACK_S * this.seed / 4294967296;
@@ -929,6 +943,7 @@ export class JawHarp {
       else if (this.fx && !c.held) rate = FX_RELEASE_DB_S; // nothing else would ever stop it
       this.level -= rate * dt;
       this.hard *= Math.exp(-dt / HARD_S);
+      this.sharp *= Math.exp(-dt / BRIGHT_S);
       const glide = 1 - Math.exp(-dt / GLIDE_S);
       this.level += this.levelOwed * glide; this.levelOwed -= this.levelOwed * glide;
       this.hard += this.hardOwed * glide; this.hardOwed -= this.hardOwed * glide;
@@ -937,6 +952,7 @@ export class JawHarp {
       const late = pluckOf(c.shake);
       if (this.since < LATE_S && late > this.strength && late > 1) {   // a still phone (late = 1) leaves a slow slide's weak pluck alone
         this.hard += 12 * (late - this.strength);
+        this.sharp += BRIGHT_DB * (late - this.strength);
         this.strength = late;
         this.grainGain = clickGain(late);
       }
@@ -1018,6 +1034,7 @@ export class JawHarp {
       prW = Math.max(0, (this.since - tau[i]) / (tau[i + 1] - tau[i]));
     }
     const { base, mouth, target, amp, phase, inc, buf } = this;
+    const sharp = this.fx ? 0 : this.sharp || 0;   // the reed's own brightness from a hard pluck (not the trial instruments')
     const nT = this.nT, kT = this.h.kTract, ref = this.h.ampRef, own = this.mouthK, fxDb = this.fxDb;
     const su = Math.min(1, Math.max(0, (this.tip - SEAL_FROM) / (1 - SEAL_FROM))), sealed = su * su * (3 - 2 * su), seal = this.seal;
     let loudest = 0;
@@ -1025,6 +1042,7 @@ export class JawHarp {
       let x = base[k] + L + (own ? own[k] : kT * mouth[k < nT ? k : nT - 1]) + sealed * seal[k];
       if (fxDb) x += fxDb[k];
       if (prA) x += prA[k] + (prB[k] - prA[k]) * prW;
+      if (sharp) x += sharp * this.brightShape[k];
       const a = target[k] = ref * Math.exp(x * DB);
       if (a > loudest) loudest = a;
     }
