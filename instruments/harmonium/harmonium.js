@@ -82,6 +82,35 @@ function release(id, note) {
   if (![...down.values()].some((d) => d.key && d.key.note === note)) lit.delete(note);
 }
 
+/**
+ * A room's echo, made here (no recording of someone's hall): stereo noise dying away, the highs sooner than the lows,
+ * after a few early reflections. ROOM_S long, ROOM_RT seconds to fall 60 dB; ROOM_WET of it under the dry sound.
+ */
+const ROOM_S = 2.6, ROOM_RT = 1.9, ROOM_PRE_S = 0.012, ROOM_WET = 0.32;
+const ROOM_EARLY = [[0.011, 0.5], [0.019, 0.35], [0.027, 0.3], [0.041, 0.22], [0.053, 0.18]];
+function room(ctx) {
+  const sr = ctx.sampleRate, n = Math.round(ROOM_S * sr), buf = ctx.createBuffer(2, n, sr);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2147483648 - 1; };
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch), pre = Math.round(ROOM_PRE_S * sr);
+    let lp = 0;
+    for (let i = pre; i < n; i++) {
+      const t = (i - pre) / sr;
+      // the low-pass closes as the tail goes on: bright at first, dark at the end
+      const a = Math.exp(-2 * Math.PI * (9000 * Math.exp(-t / 0.7) + 900) / sr);
+      lp = a * lp + (1 - a) * rnd();
+      d[i] = lp * Math.exp(-6.9 * t / ROOM_RT) * Math.min(1, t / 0.02);
+    }
+    for (const [at, g] of ROOM_EARLY) d[Math.round((at + (ch ? 0.003 : 0)) * sr)] += g * (ch ? -1 : 1);
+    let e = 0;
+    for (let i = 0; i < n; i++) e += d[i] * d[i];
+    const k = 1 / Math.sqrt(e);
+    for (let i = 0; i < n; i++) d[i] *= k;
+  }
+  return buf;
+}
+
 async function start() {
   if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
     try { await DeviceMotionEvent.requestPermission(); } catch { /* no sensors: the strip and the air floor */ }
@@ -92,10 +121,15 @@ async function start() {
   await audio.audioWorklet.addModule(new URL('./worklet.js', import.meta.url));
   node = new AudioWorkletNode(audio, 'harmonium', { numberOfInputs: 0, outputChannelCount: [2] });
   node.port.onmessage = (e) => { if (e.data.t === 'air') { air = e.data.air; held = e.data.held; } };
-  node.connect(audio.destination);
+  // a room: the dry sound and a reverb of our own (room() below) into one master, which the clip records too
+  const master = audio.createGain(), wet = audio.createGain(), verb = audio.createConvolver();
+  verb.buffer = room(audio);
+  wet.gain.value = ROOM_WET;
+  node.connect(master); node.connect(verb); verb.connect(wet); wet.connect(master);
+  master.connect(audio.destination);
   startedAt = performance.now();
   notice.hidden = true;
-  window.clip = attachClip({ canvas, audio, output: node, title: 'Harmonium' });
+  window.clip = attachClip({ canvas, audio, output: master, title: 'Harmonium' });
 }
 
 canvas.addEventListener('pointerdown', async (e) => {

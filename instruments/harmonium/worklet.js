@@ -24,6 +24,17 @@ const AUTO_HOLD = 0.6;
 const SPEAK = 0.04;
 const AIR_MAX = 1.6;
 const OUT_GAIN = 0.16;
+/**
+ * Life (2026-11-28, measured on a recorded harmonium note, 20 s of D3 held): its pitch wanders ±3 cents and its level
+ * ±1.8 dB (std), in slow waves of 3–10 s, and each harmonic is several close lines, not one beat.
+ *   - each reed wanders by itself: two slow sines, WANDER_HZ apart, WANDER_CENTS in all;
+ *   - more pressure sinks a free reed's pitch: PRESS_CENTS per unit of pressure above 0.75;
+ *   - the bellows' unevenness: the level and the brightness wave together, LIFE_DB;
+ *   - a third reed at the same pitch, THIRD_CENTS flat and THIRD_DB under the others (Indian harmoniums have two or
+ *     three sets of reeds; their beats are what makes the lines).
+ */
+const WANDER_CENTS = 3, WANDER_HZ = [0.07, 0.3], PRESS_CENTS = -3, LIFE_DB = 1.5, LIFE_HZ = [0.1, 0.27];
+const THIRD_CENTS = -1.7, THIRD_DB = -4;
 
 const hzOf = (m) => 440 * 2 ** ((m - 69) / 12);
 const dbAt = (f) => {
@@ -75,6 +86,8 @@ class Harmonium extends AudioWorkletProcessor {
     this.noise = { b0: 0, b1: 0, b2: 0, a1: 0, a2: 0, z1: 0, z2: 0, seed: 12345 };
     this.band(2000, 0.7);
     this.tick = 0;
+    this.t = 0;                    // seconds played, for the slow waves
+    this.life = LIFE_HZ.map((hz) => [hz, 2 * Math.PI * Math.random()]);
     for (let m = 48; m <= 84; m++) this.table(m);   // the usual range ready before the first key
     this.port.onmessage = (e) => this.command(e.data);
   }
@@ -95,8 +108,11 @@ class Harmonium extends AudioWorkletProcessor {
       const [soft, full] = this.table(m.note), f = hzOf(m.note);
       const old = this.voices.get(m.id);
       this.voices.set(m.id, {
-        soft, full, inc1: f * TABLE / this.sr, inc2: f * 2 ** (H.detuneCents / 1200) * TABLE / this.sr,
-        p1: old ? old.p1 : Math.random() * TABLE, p2: old ? old.p2 : Math.random() * TABLE, env: old ? old.env : 0, on: true,
+        soft, full, inc1: 0, inc2: 0, inc3: 0, base: f * TABLE / this.sr,
+        p1: old ? old.p1 : Math.random() * TABLE, p2: old ? old.p2 : Math.random() * TABLE, p3: old ? old.p3 : Math.random() * TABLE,
+        env: old ? old.env : 0, on: true,
+        // each reed's own wander: [rate, phase] for two sines, three reeds
+        wander: old ? old.wander : Array.from({ length: 3 }, () => WANDER_HZ.map((hz) => [hz * (0.7 + 0.6 * Math.random()), 2 * Math.PI * Math.random()])),
       });
     } else if (m.t === 'off') {
       const v = this.voices.get(m.id);
@@ -121,8 +137,12 @@ class Harmonium extends AudioWorkletProcessor {
     // the safety valve: a full reservoir lets the rest go
     this.air = Math.min(1, Math.max(0, v + (inflow - (LEAK_IDLE + LEAK_REED * held) * Math.sqrt(this.p)) * dt));
     const p = this.p, speak = p > SPEAK ? Math.min(1, (p - SPEAK) / 0.15) : 0;
-    const level = OUT_GAIN * speak * Math.pow(Math.min(p, AIR_MAX), 0.8);
-    const mix = Math.min(1, Math.max(0, p)) ** 0.7;   // soft table … full table
+    this.t += dt;
+    const t = this.t, wave = (w) => 0.6 * Math.sin(2 * Math.PI * w[0][0] * t + w[0][1]) + 0.4 * Math.sin(2 * Math.PI * w[1][0] * t + w[1][1]);
+    const life = wave(this.life);
+    const level = OUT_GAIN * speak * Math.pow(Math.min(p, AIR_MAX), 0.8) * 10 ** (LIFE_DB * life / 20);
+    const mix = Math.min(1, Math.max(0, Math.min(1, Math.max(0, p)) ** 0.7 + 0.08 * life));   // soft table … full table
+    const sink = PRESS_CENTS * (p - 0.75), g3 = 10 ** (THIRD_DB / 20), norm = 0.5 * Math.SQRT2 / Math.sqrt(2 + g3 * g3);   // as loud as two reeds were
     const up = 1 - Math.exp(-dt / H.attackS), down = 1 - Math.exp(-dt / H.releaseS);
     L.fill(0);
     let sounding = 0;
@@ -131,18 +151,25 @@ class Harmonium extends AudioWorkletProcessor {
       v.env += (to - v.env) * (v.on ? up : down);
       if (!v.on && v.env < 1e-4) { this.voices.delete(id); continue; }
       sounding += v.env;
-      const { soft, full } = v, de = (v.env - e0) / n;
-      let e = e0, p1 = v.p1, p2 = v.p2;
+      const { soft, full, wander: wd } = v, de = (v.env - e0) / n;
+      v.inc1 = v.base * 2 ** ((sink + WANDER_CENTS * wave(wd[0])) / 1200);
+      v.inc2 = v.base * 2 ** ((sink + H.detuneCents + WANDER_CENTS * wave(wd[1])) / 1200);
+      v.inc3 = v.base * 2 ** ((sink + THIRD_CENTS + WANDER_CENTS * wave(wd[2])) / 1200);
+      let e = e0, p1 = v.p1, p2 = v.p2, p3 = v.p3;
       for (let i = 0; i < n; i++) {
         e += de;
         const i1 = p1 | 0, f1 = p1 - i1, i2 = p2 | 0, f2 = p2 - i2;
         const s1 = soft[i1] + (soft[i1 + 1] - soft[i1]) * f1, u1 = full[i1] + (full[i1 + 1] - full[i1]) * f1;
         const s2 = soft[i2] + (soft[i2 + 1] - soft[i2]) * f2, u2 = full[i2] + (full[i2 + 1] - full[i2]) * f2;
-        L[i] += e * 0.5 * ((s1 + s2) + mix * ((u1 + u2) - (s1 + s2)));
+        const i3 = p3 | 0, f3 = p3 - i3;
+        const s3 = g3 * (soft[i3] + (soft[i3 + 1] - soft[i3]) * f3), u3 = g3 * (full[i3] + (full[i3 + 1] - full[i3]) * f3);
+        const sa = s1 + s2 + s3, ua = u1 + u2 + u3;
+        L[i] += e * norm * (sa + mix * (ua - sa));
         p1 += v.inc1; if (p1 >= TABLE) p1 -= TABLE;
         p2 += v.inc2; if (p2 >= TABLE) p2 -= TABLE;
+        p3 += v.inc3; if (p3 >= TABLE) p3 -= TABLE;
       }
-      v.p1 = p1; v.p2 = p2;
+      v.p1 = p1; v.p2 = p2; v.p3 = p3;
     }
     // the air through the reeds, as loud as they sound together
     const nz = this.noise, ng = 10 ** (H.noiseDb / 20) * Math.sqrt(sounding) * 2;

@@ -75,6 +75,15 @@ frame/                clip.js (the recorder), rezina-page.js / v34-page.js (star
   CC BY-SA 4.0; a held note, Eskiwiki, CC BY-SA 4.0; not kept here). `node tools/harmonium-render.mjs out.wav`
   renders the same scale from the worklet and `tools/harmonium-compare.py` compares it note by note: 7.5 dB rms over
   16 harmonics (the recordings' own stray is 5.6, ours 4: ~6.9 is the floor), spectral centre 3.3 vs 3.5 harmonics.
+- **Life and room** (2026-11-28, owner: webharmonium.vercel.app "sounds interesting, ours does not"; it plays one
+  recorded D3 note, 22 s, pitch-shifted, through a recorded 5.8 s hall; we keep our synthesis):
+  - three reeds per key (+2.9 and −1.7 cents, the third 4 dB under; as loud together as two were), each wandering
+    ±3 cents by itself in two slow sines (0.07 and 0.3 Hz, each reed its own rate and phase);
+  - pressure sinks the pitch 3 cents per unit above 0.75; level ±1.5 dB and brightness wave together (0.1, 0.27 Hz);
+  - measured on their note and ours (D3 held 20 s): level std 1.77 vs 1.58 dB, range 9.7 vs 8.2, the lines round each
+    harmonic spread over ~3 Hz alike;
+  - a room of our own (`room()` in `harmonium.js`: stereo noise, RT60 1.9 s, highs dying sooner, a few early
+    reflections), 0.32 of it under the dry sound; the clip records the master after it.
 - **Bellows** (2026-11-28, after harmonium guides; owner: "softly a stroke in 4–6 s, loud on many reeds a short
   stroke every 2 s"): a one-way feeder and a spring reservoir.
   - Feeder (`harmonium.js` `stroke()`): one direction pushes what it holds into the reservoir, the other only fills it
