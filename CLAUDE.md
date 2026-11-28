@@ -32,6 +32,14 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 4. Showcase page with four cards; enable GitHub Pages.
 5. Redirect rezina.d.123automate.it and v34head.d.123automate.it to the new pages.
 
+## Deploy
+
+Push to `main` → `.github/workflows/pages.yml` publishes the site (Pages source: GitHub Actions). It copies
+`frame/`, `instruments/`, `sounds/`, `index.html` and the licenses (not `test/`, not `node_modules`) and stamps
+every relative script URL (`'./x.js'`, `'../frame/x.js'`) with `?v=<commit>`: Cloudflare in front of
+123automate.it tells browsers to keep `.js` for 4 hours (pages 10 minutes), and a phone or Firefox otherwise
+plays with yesterday's scripts. Write script URLs as plain relative strings so the stamp finds them.
+
 ## Clip frame (`frame/clip.js`)
 
 ```js

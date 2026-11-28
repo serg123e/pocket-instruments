@@ -1,0 +1,38 @@
+# The site at 123automate.it/pocket-instruments/. Cloudflare tells browsers to keep .js files 4 hours
+# (pages only 10 minutes), so every script URL gets ?v=<commit>: a page always pulls the scripts it was
+# published with (2026-11-28: Firefox kept recording with the previous clip.js).
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Site without tests and tooling, script URLs stamped with the commit
+        run: |
+          v=${GITHUB_SHA::12}
+          mkdir _site
+          cp -r frame README.md LICENSE LICENSE-sounds _site/
+          [ -d sounds ] && cp -r sounds _site/ || true
+          for d in instruments; do [ -d "$d" ] && cp -r "$d" _site/ || true; done
+          [ -f index.html ] && cp index.html _site/ || true
+          # relative script URLs only ('./x.js', '../frame/x.js'), in pages and in scripts' imports
+          find _site -name '*.html' -o -name '*.js' | xargs sed -i -E "s#(['\"]\.{1,2}/[^'\"]*\.js)(['\"])#\1?v=$v\2#g"
+          grep -q "clip.js?v=$v" _site/frame/demo.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
