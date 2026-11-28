@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Clip frame test</title>
+<style>
+  html,body{margin:0;height:100%;background:#101418;color:#fff;overflow:hidden;font:16px system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #go{position:fixed;inset:0;margin:auto;width:220px;height:64px;border-radius:32px;border:0;font:600 18px system-ui;cursor:pointer}
+</style>
+</head>
+<body>
+<!-- A stand-in instrument for the clip frame: a tone led by the finger (pitch) and the phone's tilt (loudness). -->
+<canvas id="c"></canvas>
+<button id="go" type="button">Tap to play</button>
+<script type="module">
+import { attachClip } from './clip.js';
+
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+let audio, osc, amp, x = 0.5, y = 0.5, tilt = 0;
+
+function size() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+size(); addEventListener('resize', size);
+
+addEventListener('deviceorientation', (e) => { tilt = Math.max(-1, Math.min(1, (e.gamma ?? 0) / 60)); });
+cv.addEventListener('pointermove', (e) => { x = e.clientX / innerWidth; y = e.clientY / innerHeight; });
+cv.addEventListener('pointerdown', (e) => { x = e.clientX / innerWidth; y = e.clientY / innerHeight; });
+
+document.getElementById('go').addEventListener('click', async (e) => {
+  e.target.remove();
+  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+    await DeviceOrientationEvent.requestPermission().catch(() => {});
+    await DeviceMotionEvent.requestPermission?.().catch(() => {});
+  }
+  audio = new AudioContext();
+  osc = audio.createOscillator(); osc.type = 'triangle';
+  amp = audio.createGain(); amp.gain.value = 0.2;
+  osc.connect(amp).connect(audio.destination);
+  osc.start();
+  window.clip = attachClip({ canvas: cv, audio, output: amp, title: 'Test tone' });
+});
+
+(function frame() {
+  if (osc) {
+    osc.frequency.setTargetAtTime(110 * 2 ** ((1 - y) * 3), audio.currentTime, 0.02);
+    amp.gain.setTargetAtTime(0.1 + 0.15 * (tilt + 1) / 2, audio.currentTime, 0.05);
+  }
+  const w = cv.width, h = cv.height;
+  g.fillStyle = '#101418'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#7fe0ff'; g.lineWidth = 4 * devicePixelRatio; g.beginPath();
+  const t = performance.now() / 1000, f = 2 + (1 - y) * 10;
+  for (let i = 0; i <= w; i += 4) g.lineTo(i, h / 2 + Math.sin(i / w * f * Math.PI * 2 + t * 4) * h * 0.15 * (1 + tilt));
+  g.stroke();
+  g.fillStyle = '#ffb347'; g.beginPath(); g.arc(x * w, y * h, 24 * devicePixelRatio, 0, 7); g.fill();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

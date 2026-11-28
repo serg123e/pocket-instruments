@@ -18,13 +18,43 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
   moving the phone).
 - **Every instrument records a clip:** ● → 15 s of the screen with sound, vertical 9:16 → share sheet,
   "123automate.it/pocket-instruments" at the bottom.
+- **The clip shows the player** (owner, 2026-11-28): ◉ puts the front camera's face in a circle (off by
+  default, it asks for the camera); without it, thin bars along the clip's edges show the sensors, so the
+  instrument's own screen stays uncluttered.
 - **GitHub org `phonomena`** is reserved and empty; this repo can be transferred there later
   (GitHub redirects links and keeps stars), but then the address leaves 123automate.it.
 
 ## Plan
 
 1. This repo: licenses, README. (done)
-2. Shared instrument frame: ● record button, 9:16 clip, share, caption.
+2. Shared instrument frame: ● record button, 9:16 clip, share, caption. (done)
 3. Four standalone pages: jaw-harp, hum-blade, handpan (Rezina's engine without its panel), v34head.
 4. Showcase page with four cards; enable GitHub Pages.
 5. Redirect rezina.d.123automate.it and v34head.d.123automate.it to the new pages.
+
+## Clip frame (`frame/clip.js`)
+
+```js
+import { attachClip } from '../frame/clip.js';
+const clip = attachClip({ canvas, audio, output, title: 'Hum blade' });   // null where MediaRecorder is missing
+```
+
+- `output`: the AudioNode the instrument sends to `audio.destination`; the recorder taps it with a
+  `MediaStreamAudioDestinationNode` while recording.
+- The clip is 1080×1920 at 30 fps: the instrument's canvas fitted above a 170 px caption (title +
+  `123automate.it/pocket-instruments`), its margins a blurred copy. MP4 (H.264/AAC) where the browser records
+  it (Chrome, Safari), else WebM. 15 s at most; ● again stops sooner. Then a sheet: Share (Web Share with
+  the file, where `navigator.canShare` allows), Save, Close.
+- Edge bars without the camera: left = tilt toward/away (beta), bottom = tilt left/right (gamma), both from
+  the middle; right = turning speed 0–720 °/s; top = shake 0–20 m/s² (`acceleration`, without gravity).
+- The buttons stop `pointerdown`/`touchstart`/`mousedown` from reaching the instrument.
+- `frame/demo.html`: a stand-in instrument (finger = pitch, tilt = loudness) to try the frame alone.
+
+## Test
+
+```bash
+npm i && npm test     # headless Chrome (/usr/bin/google-chrome or $CHROME), fake camera
+```
+
+`test/clip.mjs` records 2 s of the demo and checks a 1080×1920 video with sound; it writes composed frames to
+`test/out/` (git-ignored) to look at. Sensors and the share sheet need a real phone over https.
