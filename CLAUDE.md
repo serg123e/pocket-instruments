@@ -9,8 +9,10 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 
 ## Decisions
 
-- **Sources stay where they are:** Rezina (`~/dev/rezina`, `web/`) and v34head (`~/dev/v34head`).
-  This repo gets built copies, by one command per source.
+- **Sources stay where they are:** the sound and the screen of one instrument are `~/dev/pocket-engine` (private, shared
+  with Rezina, arpadeboca.es and the store apps; out of Rezina's `web/` since 2026-12-06), v34head is `~/dev/v34head`.
+  This repo gets copies, by one command per source (`make engine`, `make sync-v34head`). It is public: commit a new
+  copy on a Saturday or Sunday only (`~/dev/CLAUDE.md`).
 - **Licenses:** MIT for engine code (`LICENSE`); CC BY 4.0 for sounds and instrument models of all
   instruments (`LICENSE-sounds`): `sounds/` and files whose first lines say "CC BY 4.0".
 - **First set:** jaw harp, Hum blade (Rezina's saber; never call it "lightsaber", a Lucasfilm trademark),
@@ -35,23 +37,23 @@ Not a series of store apps: stores get only one or two hits later (Apple rejects
 ## Layout
 
 ```
-engine/rezina/        Rezina's web engine, copied by `make sync-rezina` (committed files; VERSION = its commit)
-instruments/<slug>/   one page per instrument: jaw-harp, hum-blade, handpan (Rezina, data-solo), v34head (a copy,
-                      `make sync-v34head`, plus frame/v34-page.js)
-frame/                clip.js (the recorder), rezina-page.js / v34-page.js (start notice + clip button),
+engine/               a copy of ~/dev/pocket-engine, the whole folder, by `make engine` (VERSION = its commit)
+instruments/<slug>/   one page per instrument: jaw-harp, hum-blade, handpan (pocket-engine, data-solo), v34head (a
+                      copy, `make sync-v34head`, plus frame/v34-page.js)
+frame/                clip.js (the recorder), solo-page.js / v34-page.js (start notice + clip button),
                       instrument.css, demo.html
 ```
 
-- **A Rezina instrument page** is `instruments/<slug>/index.html`: `<canvas id="band" data-solo="<sound>">` in
-  `#stage`, a `#start` notice (how to play), `<body data-title>`, then `frame/rezina-page.js`. `data-solo` is
-  `harp` (jaw harp) or a Rezina sound's link name (`harp-saber`, `harp-pan`): see `~/dev/rezina/web/CLAUDE.md`,
-  "Any sound alone in another page". Never edit `engine/` or `instruments/v34head/` here: change the source, commit
-  there, `make sync`.
-- `engine/rezina/jawharp-data.js` gets a "CC BY 4.0" first line on sync (the reeds' models).
-- The jaw harp page plays the harp arpadeboca.es starts with ("Classic": C2, `blown: true, brake: false`, set by
-  `rezina-page.js` through `window.rezinaHarp`); without it Rezina's plain jaw harp played.
+- **A pocket-engine instrument page** is `instruments/<slug>/index.html`: `<canvas id="band" data-solo="<sound>">` in
+  `#stage`, a `#start` notice (how to play), `<body data-title>`, then `frame/solo-page.js`, which mounts the engine's
+  player (`engine/player/solo.js`, `mount(canvas, { sound, harp })`; its API: `~/dev/pocket-engine/CLAUDE.md`, "The
+  player"). `data-solo` is `harp` (jaw harp) or a harp-kind sound's link name (`harp-saber`, `harp-pan`). Never edit
+  `engine/` or `instruments/v34head/` here: change the source, commit there, `make engine` / `make sync-v34head`.
+- `engine/jawharp-data.js` says "CC BY 4.0" in its first line itself (the reeds' models).
+- The jaw harp page plays the harp arpadeboca.es starts with ("Classic": C2, `blown: true, brake: false`, passed by
+  `solo-page.js` to `mount`); without it the plain jaw harp played.
 - The jaw harp's mouth has cheeks since Rezina `e7a13f8` (2026-11-28): tried here as a lab copy first (A/B by the
-  owner), then moved into Rezina; see `~/dev/rezina/web/CLAUDE.md`, "The cheeks".
+  owner), then moved into Rezina, now pocket-engine; see `~/dev/pocket-engine/CLAUDE.md`, "The cheeks".
 - v34head's readout runs along the top, so its clip buttons sit bottom-left (`place: 'bottom-left'`).
 
 ## Harmonium (`instruments/harmonium/`, our own code, not Rezina)

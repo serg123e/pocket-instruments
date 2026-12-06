@@ -3,6 +3,10 @@
 // Runs inside the AudioWorklet (worklet.js) and in Node for the sound check (test/soundcheck.mjs).
 
 import { JawHarp, HARP, REEDS, Saber } from './jawharp.js';
+import { Harmonium } from './harmonium.js';
+import { Whip } from './whip.js';
+import { Harp } from './strings.js';
+import { Didj, BORES } from './didj.js';
 
 export const TAU = 2 * Math.PI;
 const SEMITONE = 0.05776227; // ln 2 / 12: 2^(x/12) == exp(x * SEMITONE)
@@ -231,6 +235,10 @@ class Ctl {
     this.breath = 0;
     /** Jaw harps: where the loop is, in sixteenths (the breath trembles on them), or -1 with no loop. */
     this.step = -1;
+    /** The harmonium in a key frame: each finger's note, Hz (empty: the band's one note, `freq`). */
+    this.keys = [];
+    /** The whip in a whip frame: the phone's turning about its x, y, z, rad/s. */
+    this.rot = [0, 0, 0];
   }
 }
 
@@ -665,6 +673,21 @@ class VoiceLead {
 }
 
 /** Drums "hard": a heavily driven kick, a hand clap (three bursts and a tail) over a tom tone, a sharp hat. */
+/**
+ * The 808 with a breakbeat's kick (owner, 2026-12-02: Aphex Twin's "Digeridoo" has a kick under it; "make a new kick
+ * if needed"): its pitch falls from 4× its note (the 808's 5×: the track's sweeps start at ~250 Hz over its 58) over
+ * ~60 ms (τ 25 ms), and its body dies in ~0.07 s (the 808's booms on 0.38 s; the track's fell 10 dB from 80 to
+ * 150 ms). Its note by the tune as the 808's (48 Hz … 68: the track's, 58 Hz, is tune 0.18). Snare and hats the 808's.
+ */
+class KitBreak extends Kit808 {
+  constructor(sr) { super(sr); this.pd = decay(0.025, sr); }
+  hit(tune, vel, bend) {
+    const kick = super.hit(tune, vel, bend);
+    if (drumZone(tune) === 0) { this.kd = decay(0.07 * (1 + 1.5 * bend), this.sr); this.kpe = 0.75; } // 1 + 4 × 0.75: from 4×
+    return kick;
+  }
+}
+
 class KitHard {
   constructor(sr) {
     this.sr = sr;
@@ -923,10 +946,12 @@ export const Kind = {
   LEAD: { name: 'LEAD', base: 110, octaves: 4 }, // A2 … A6
   /** A jaw harp has one note (the mode's `note`, Hz); stretch and bend carry the tongue's place instead (jawharp.js). */
   HARP: { name: 'HARP', base: 65.6, octaves: 0 },
+  /** The harmonium (harmonium.js): a key per semitone, C3 … C6; the bellows by rocking the phone. */
+  REED: { name: 'REED', base: 130.8128, octaves: 3 },
 };
 
 /**
- * The twenty sounds. The index (`id`) is stored in session files, as Kotlin's Mode ordinal: only append.
+ * The sounds. The index (`id`) is stored in session files, as Kotlin's Mode ordinal: only append.
  * `gain` levels them as on the comparison page; `short` fits a track cell, `title` goes on the Sound button.
  */
 export const MODES = [
@@ -955,11 +980,28 @@ export const MODES = [
   ['HARP_PAN', 'Handpan', 'Pan', Kind.HARP, 0.08, 146.83, true, 'pan'],
   // not a reed at all: the saber (jawharp.js Saber), played by taps and by turning the phone
   ['HARP_SABER', 'Saber', 'Saber', Kind.HARP, 0.08, 90, true, 'saber'],
+  // the harmonium (harmonium.js; owner, 2026-11-29: pocket-instruments' harmonium as a Rezina sound)
+  ['HARMONIUM', 'Harmonium', 'Harmon.', Kind.REED, 0.25],
+  // the whip (whip.js; owner, 2026-11-29: a lash modelled link by link, cracking where its tip passes the speed of sound)
+  ['HARP_WHIP', 'Whip', 'Whip', Kind.HARP, 0.08, 90, true, 'whip'],
+  // the harp (strings.js; owner, 2026-11-30): strings across the screen, plucked by a touch or a finger drawn across them
+  ['HARP_STRINGS', 'Harp', 'Harp', Kind.HARP, 0.08, 130.81, true, 'strings'],
+  // the didgeridoo (didj.js; owner, 2026-12-02): lips buzzing into a long bore, the tongue's formants; two keys, as a player
+  // owns several (D2 the commonest; E♭2 the nearest to Aphex Twin's "Digeridoo", whose drone is at 76.4 Hz: this one
+  // too, 30 cents flat, as wooden ones seldom sit on the note; against the E♭2 jaw harp it beats as the track's two do)
+  ['HARP_DIDJ', 'Didgeridoo D2', 'Didj D2', Kind.HARP, 0.08, 73.4162, true, 'didj'],
+  ['HARP_DIDJ_EB', 'Didgeridoo E♭2', 'Didj E♭2', Kind.HARP, 0.08, 76.4, true, 'didj'],
+  // the recorded jaw harp retuned to E♭2 and blown our own way (jawharp.js BOTH: a breath either way within a range stops
+  // the reed, beyond it drives it), for Aphex Twin's "Digeridoo", whose jaw harp is plucked on every 16th, each pluck
+  // dying within it (owner, 2026-12-02)
+  ['JAW_HARP_EB2', 'Blown harp E♭2', 'Blown E♭2', Kind.HARP, 0.08, 77.7817, 'both'],
+  // the 808 with a breakbeat's short, quickly falling kick (KitBreak; owner, 2026-12-02)
+  ['BREAK_DRUMS', 'Break drums', 'Break', Kind.DRUMS, 0.47],
 ].map(([name, title, short, kind, gain, note, blown = false, reed], id) => ({
   id, name, title, short, kind, gain,
   /** A jaw harp's note, Hz. */
   note,
-  /** A jaw harp whose ring the breath brakes or feeds. */
+  /** A jaw harp whose ring the breath brakes or feeds (true: as the recorded one; 'both': jawharp.js BOTH). */
   blown,
   /** A jaw harp with another reed (a name from REEDS); the breath in does not brake these. */
   reed,
@@ -972,10 +1014,18 @@ export const MODES = [
 }));
 export const Mode = Object.fromEntries(MODES.map((m) => [m.name, m]));
 
-const ORDER = ['BASS', 'ACID_BASS', 'FM_BASS', 'DRUMS', 'HARD_DRUMS', 'LOFI_DRUMS', 'LEAD', 'WIDE_LEAD', 'VOICE_LEAD',
-  'JAW_HARP_F1', 'JAW_HARP_A1', 'JAW_HARP', 'JAW_HARP_BLOWN', 'JAW_HARP_E2', 'HARP_PURR', 'HARP_CAVE', 'HARP_ENDLESS', 'HARP_WHALE', 'HARP_BIRD', 'HARP_PAN', 'HARP_SABER'];
-/** The Sound button: through the basses, then the drums, then the leads, then the jaw harps from the lowest. Takes and returns a mode id. */
+const ORDER = ['BASS', 'ACID_BASS', 'FM_BASS', 'DRUMS', 'HARD_DRUMS', 'LOFI_DRUMS', 'BREAK_DRUMS', 'LEAD', 'WIDE_LEAD', 'VOICE_LEAD', 'HARMONIUM',
+  'JAW_HARP_F1', 'JAW_HARP_A1', 'JAW_HARP', 'JAW_HARP_BLOWN', 'JAW_HARP_EB2', 'JAW_HARP_E2', 'HARP_PURR', 'HARP_CAVE', 'HARP_ENDLESS', 'HARP_WHALE', 'HARP_BIRD', 'HARP_PAN', 'HARP_SABER', 'HARP_WHIP', 'HARP_STRINGS', 'HARP_DIDJ', 'HARP_DIDJ_EB'];
+/** The Sound button: through the basses, then the drums, then the leads and the harmonium, then the jaw harps from the lowest. Takes and returns a mode id. */
 export const nextMode = (id, by = 1) => Mode[ORDER[(ORDER.indexOf(MODES[id].name) + by + ORDER.length) % ORDER.length]].id;
+
+/** The band's geometry (app.js): its length at zero stretch and per full stretch, in screen diagonals; the peg's height, of the screen's. */
+export const BAND_REST = 0.05, BAND_SPAN = 0.8, PEG_Y = 0.94;
+/** The stretch a finger at (u, v), fractions of the view's width and height, gives with one finger: its distance from the peg. */
+export function keyTension(u, v, aspect) {
+  const diag = Math.hypot(aspect, 1), d = Math.hypot((u - 0.5) * aspect, v - PEG_Y);
+  return clamp((d - diag * BAND_REST) / (diag * BAND_SPAN), 0, 1);
+}
 
 /** One snapshot of the gesture per audio block; a track is a flat Float32Array of these. */
 export const Frame = {
@@ -1026,9 +1076,30 @@ export const Frame = {
    * 0 in older takes. The fifth point's x.
    */
   PRESS: 12 + 10,
+  /**
+   * A whip frame (whip.js, mode HARP_WHIP): the phone's turning about its own x, y, z, rad/s (the screen's axes, as
+   * the tilts), where a jaw harp keeps its jolt, breath and tongue tip. A take turns the lash as it was turned. (Whip
+   * takes made before 2026-12-03 also hold gravity across the screen's face in THRUST's slot: no longer read.)
+   */
+  ROT_X: 12 + 2, ROT_Y: 12 + 3, ROT_Z: 12 + 4,
+  /**
+   * A saber frame: the phone's acceleration towards its top, 1 = app.js ACC_FULL, signed (owner, 2026-12-02: the
+   * pitch rises as the phone is pushed along its length). 0 in older takes.
+   */
+  THRUST: 12 + 11,
   BLOW_BASE: 10,
+  /**
+   * A key frame (the harmonium, owner 2026-11-29: every finger plays its own key): the points are the fingers, not a
+   * band, and BEND holds KEYS_BASE + the view's width / height, so the voice finds each finger's stretch
+   * (`keyTension`); the bend itself is 0 there. TENSION is the newest finger's, as with one.
+   */
+  KEYS_BASE: 10,
   EV_NONE: 0,
-  /** drum hit: EV_A = tune 0..1, EV_B = loudness */
+  /**
+   * drum hit: EV_A = tune 0..1, EV_B = loudness. A harp's hit: EV_B < 0 is a pluck away from the player, of loudness
+   * |EV_B| (2026-12-02: takes keep the direction; older ones have it positive, towards the player, as they played it
+   * back before).
+   */
   EV_HIT: 2,
 };
 
@@ -1036,8 +1107,9 @@ export const Frame = {
 
 const INSTRUMENTS = {
   BASS: GrowlBass, ACID_BASS: AcidBass, FM_BASS: FmBass,
-  DRUMS: Kit808, HARD_DRUMS: KitHard, LOFI_DRUMS: KitLofi,
+  DRUMS: Kit808, HARD_DRUMS: KitHard, LOFI_DRUMS: KitLofi, BREAK_DRUMS: KitBreak,
   LEAD: PluckLead, WIDE_LEAD: WideLead, VOICE_LEAD: VoiceLead,
+  HARMONIUM: Harmonium,
 };
 
 /**
@@ -1046,7 +1118,7 @@ const INSTRUMENTS = {
  */
 export class Voice {
   constructor(sr) {
-    this.instruments = MODES.map((m) => (m.reed === 'saber' ? new Saber(sr, m.note) : m.harp ? (m.reed ? new JawHarp(sr, m.note, m.blown, { ...HARP, ...REEDS[m.reed] }, false) : new JawHarp(sr, m.note, m.blown)) : new INSTRUMENTS[m.name](sr)));
+    this.instruments = MODES.map((m) => (m.reed === 'saber' ? new Saber(sr, m.note) : m.reed === 'whip' ? new Whip(sr) : m.reed === 'strings' ? new Harp(sr) : m.reed === 'didj' ? new Didj(sr, m.note, BORES[m.name]) : m.harp ? (m.reed ? new JawHarp(sr, m.note, m.blown, { ...HARP, ...REEDS[m.reed] }, false) : new JawHarp(sr, m.note, m.blown)) : new INSTRUMENTS[m.name](sr)));
     this.c = new Ctl();
     this.wasGate = false;
     /** Loudness of a harp put in by `setHarp`, by mode id (the others play at their mode's own). */
@@ -1077,7 +1149,13 @@ export class Voice {
     const tension = frames[off + Frame.TENSION];
     const shake = frames[off + Frame.SHAKE];
     c.tension = tension;
-    c.bend = frames[off + Frame.BEND];
+    const bend = frames[off + Frame.BEND], keyFrame = bend >= Frame.KEYS_BASE;
+    c.bend = keyFrame ? 0 : bend;
+    c.keys.length = 0;
+    if (keyFrame && mode.kind === Kind.REED) {
+      const n = Math.min(frames[off + Frame.COUNT], Frame.MAX_PTS), p = off + Frame.PTS;
+      for (let i = 0; i < n; i++) c.keys.push(mode.freq(keyTension(frames[p + 2 * i], frames[p + 2 * i + 1], bend - Frame.KEYS_BASE)));
+    }
     c.tiltX = frames[off + Frame.TILT_X];
     c.tiltY = frames[off + Frame.TILT_Y];
     // A track recorded with a band and then switched to a jaw harp has the band's second point where a harp
@@ -1089,6 +1167,10 @@ export class Voice {
     c.acc = harpFrame ? frames[off + Frame.ACC] : 0;
     c.up = harpFrame ? frames[off + Frame.UP] : 0;
     c.press = harpFrame ? frames[off + Frame.PRESS] : 0;
+    if (harpFrame && mode.reed === 'whip') {
+      c.rot[0] = frames[off + Frame.ROT_X]; c.rot[1] = frames[off + Frame.ROT_Y]; c.rot[2] = frames[off + Frame.ROT_Z];
+    } else c.rot.fill(0);
+    c.thrust = harpFrame && mode.reed === 'saber' ? frames[off + Frame.THRUST] : 0;
     const blow = harpFrame ? frames[off + Frame.BLOW] : 0;
     c.blowOn = blow > 0;
     c.blow = blow > 0 ? blow - Frame.BLOW_BASE : 0;
@@ -1099,7 +1181,9 @@ export class Voice {
     if ((mode.drums || mode.harp) && frames[off + Frame.EVENT] === Frame.EV_HIT) {
       const h = this.instruments[modeId];
       if (harpFrame && h.fx === 'pan' && frames[off + Frame.SLIDE] > 0) h.slideFirst(frames[off + Frame.SLIDE]);
-      kicked = h.hit(frames[off + Frame.EV_A], frames[off + Frame.EV_B], c.bend);
+      // a harp's hit keeps the pluck's direction in the sign of its loudness (− = away from the player; Frame.EV_B)
+      const v = frames[off + Frame.EV_B];
+      kicked = mode.harp ? h.hit(frames[off + Frame.EV_A], Math.abs(v), v < 0 ? 'out' : 'in') : h.hit(frames[off + Frame.EV_A], v, c.bend);
     }
     for (let i = 0; i < MODES.length; i++) {
       const m = MODES[i];

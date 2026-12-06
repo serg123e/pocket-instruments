@@ -33,7 +33,7 @@ jobs:
           # addModule and new URL(...): never a full URL or a bare package name (no .js)
           find _site -name '*.html' -o -name '*.js' | xargs sed -i -E "s#(['\"])((\.{1,2}/)*[A-Za-z0-9_][A-Za-z0-9_./-]*\.js)(['\"])#\1\2?v=$v\4#g"
           grep -q "clip.js?v=$v" _site/frame/demo.html
-          grep -q "rezina-page.js?v=$v" _site/instruments/hum-blade/index.html
+          grep -q "solo-page.js?v=$v" _site/instruments/hum-blade/index.html && grep -q "player/solo.js?v=$v" _site/frame/solo-page.js
           grep -q "worklet.js?v=$v" _site/instruments/v34head/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

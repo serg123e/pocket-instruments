@@ -54,12 +54,15 @@ export function quantizeHarp(raw, out, len, step, strength) {
     let q = toward(b, step) % len;
     for (let k = 0; taken[q] && k < len; k++) q = (q + 1) % len;
     taken[q] = 1;
-    let vel = raw[o + Frame.EV_B];
-    for (let k = 1; k <= LATE; k++) vel = Math.max(vel, strength(raw[((b + k) % len) * S + Frame.SHAKE]));
+    const way = raw[o + Frame.EV_B] < 0 ? -1 : 1; // a harp's pluck direction (Frame.EV_B)
+    let vel = Math.abs(raw[o + Frame.EV_B]);
+    // a still phone (strength 1) leaves a weak pluck weak, as the live harp does (jawharp.js LATE_S): taking it as a
+    // floor turned every weak slide, mouse middle button or slow glissando into a middling pluck on the grid
+    for (let k = 1; k <= LATE; k++) { const s = strength(raw[((b + k) % len) * S + Frame.SHAKE]); if (s > 1) vel = Math.max(vel, s); }
     const d = q * S;
     out[d + Frame.EVENT] = Frame.EV_HIT;
     out[d + Frame.EV_A] = raw[o + Frame.EV_A];
-    out[d + Frame.EV_B] = vel;
+    out[d + Frame.EV_B] = way * vel;
     out[d + Frame.EV_X] = raw[o + Frame.EV_X];
     out[d + Frame.EV_Y] = raw[o + Frame.EV_Y];
     // a handpan's slide goes with its hit (read only on a hit frame of a harp: elsewhere a stale copy is harmless)

@@ -72,7 +72,7 @@ export class Engine {
 
     // live gesture
     this.tension = 0; this.bend = 0; this.gate = false;
-    this.tiltX = 0; this.aim = 0; this.tiltY = 0; this.shake = 0; this.sway = 0; this.spin = 0; this.acc = 0; this.up = 0;
+    this.tiltX = 0; this.aim = 0; this.tiltY = 0; this.shake = 0; this.sway = 0; this.spin = 0; this.acc = 0; this.thrust = 0; this.up = 0; this.rot = null;
     this.shape = new Float32Array(1 + 2 * Frame.MAX_PTS);
     this.mouseTip = 0; this.mouseShake = 0;
     /** The breath led by the mouse, in normal breaths (+ in, − out), or null: the harp breathes by itself. */
@@ -127,7 +127,7 @@ export class Engine {
         break;
       // a mouse outside the mouth (app.js mouseExtras): the tip held out, the breath led by hand, the mouse's own shaking
       case 'mouse': this.mouseTip = m.tip; this.mouseBlow = m.blow; this.mouseShake = m.shake; break;
-      case 'motion': this.tiltX = m.tiltX; this.tiltY = m.tiltY; this.shake = m.shake; this.sway = m.sway || 0; this.spin = m.spin || 0; this.acc = m.acc || 0; this.up = m.up || 0; this.pumpBlow = m.blow ?? null; break;
+      case 'motion': this.tiltX = m.tiltX; this.tiltY = m.tiltY; this.shake = m.shake; this.sway = m.sway || 0; this.spin = m.spin || 0; this.acc = m.acc || 0; this.thrust = m.thrust || 0; this.up = m.up || 0; this.pumpBlow = m.blow ?? null; this.rot = m.rot || null; break;
       case 'hit': this.hits.push([m.tune, m.vel, m.x, m.y, m.dir]); break;
       // the direction of the pluck just made, learnt a few ms later (app.js): the live jaw harp takes it if still in time
       // a pluck still waiting for its block takes the word into its own hit (the harp would drop it as late for the last one)
@@ -355,15 +355,20 @@ export class Engine {
       const led = this.mouseBlow ?? this.pumpBlow;
       live[Frame.BLOW] = led === null ? 0 : Frame.BLOW_BASE + led;
       // the live voice's own breath, so a take keeps it (see Frame.BREATH); to the live voice it changes nothing
-      live[Frame.BREATH] = this.liveVoice.instruments[tracks[this.selected].mode].breath + 1;
+      live[Frame.BREATH] = (this.liveVoice.instruments[tracks[this.selected].mode].breath ?? -1) + 1;   // the harp's strings have none: 0, not NaN
+      if (MODES[tracks[this.selected].mode].reed === 'whip') {   // the whip keeps the turning there instead (Frame.ROT_X)
+        const rot = this.rot || [0, 0, 0];
+        live[Frame.ROT_X] = rot[0]; live[Frame.ROT_Y] = rot[1]; live[Frame.ROT_Z] = rot[2];
+      }
+      if (MODES[tracks[this.selected].mode].reed === 'saber') live[Frame.THRUST] = this.thrust;   // see Frame.THRUST
     }
     live[Frame.EVENT] = Frame.EV_NONE;
     const hit = this.hits.shift();
-    const outward = !!hit && hit[4] === 'out';   // a frame has no room for the direction: the live harp is told after its render
+    const outward = !!hit && hit[4] === 'out';   // a harp's pluck away from the player: the sign of its loudness (Frame.EV_B)
     if (hit) {
       live[Frame.EVENT] = Frame.EV_HIT;
       live[Frame.EV_A] = hit[0];
-      live[Frame.EV_B] = hit[1];
+      live[Frame.EV_B] = MODES[tracks[this.selected].mode].harp && outward ? -hit[1] : hit[1]; // a harp's direction in its sign
       live[Frame.EV_X] = hit[2];
       live[Frame.EV_Y] = hit[3];
     }
@@ -376,7 +381,6 @@ export class Engine {
     const tempo = this.bpm;
     const step = this.loopLen > 0 ? this.pos * this.loopBeats * 4 / this.loopLen : -1;
     let kicked = this.liveVoice.render(toneL, toneR, drumL, drumR, BLOCK, live, 0, tracks[this.selected].mode, tempo, step);
-    if (outward) this.liveVoice.instruments[tracks[this.selected].mode].pluckDir?.('out');
 
     // the take is shifted back by `comp` blocks; on the first take the earliest ones fall before its start
     const writeBlock = this.loopLen === 0 ? this.recCount - this.comp
@@ -436,6 +440,17 @@ export class Engine {
       // the handpan's last strike: [note, its level dB, slide px/ms, the slide's dB, the jolt's dB, swell 0…1, damping 0…1]
       pan: this.liveVoice.instruments[this.tracks[this.selected].mode].panNow,
       saber: this.liveVoice.instruments[this.tracks[this.selected].mode].saberNow,
+      // the whip: [tip m/s, the last stroke's top, cracks, the last crack's Mach, snaps, phone 1 … finger 0] and its lash, metres from the shoulder
+      whip: this.liveVoice.instruments[this.tracks[this.selected].mode].whipNow,
+      whipPts: this.liveVoice.instruments[this.tracks[this.selected].mode].whipPts,
+      // the harp: each string's swing 0 … 1, and [the last string plucked, its vel, plucks]
+      strings: this.liveVoice.instruments[this.tracks[this.selected].mode].stringsNow,
+      plucked: this.liveVoice.instruments[this.tracks[this.selected].mode].pluckNow,
+      // the harmonium's reservoir, 0 … 1, and whether the bellows are pumping now
+      air: this.liveVoice.instruments[this.tracks[this.selected].mode].air,
+      // the didgeridoo: [blowing 0 … 1, level dB, breath, toot 0 … 1, sniff 0 … 1, growl 0 … 1, drone Hz, toot Hz]
+      didj: this.liveVoice.instruments[this.tracks[this.selected].mode].didjNow,
+      pumping: this.liveVoice.instruments[this.tracks[this.selected].mode].inflow > 0.05,
       tracks: this.tracks.map((t, i) => ({
         mode: t.mode, muted: t.muted, hasContent: t.hasContent, recording: t.recording, level: t.level,
         // a playing jaw harp track: its mouth as its own voice has it now, for the screen

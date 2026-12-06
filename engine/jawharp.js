@@ -12,7 +12,7 @@
 //   tiltX        → how hard the player breathes through the harp: left = weaker, right = stronger;
 //   sway         → the tip of the tongue: sideways jolts lift it to the teeth or drop it (louder/softer, another colour);
 //   shake        → the breath trembles; a pluck while the phone shakes is stronger. The tilt picks which
-//                  trembles: the tongue's tip only with tiltX below 0 (in full from -0.3), the breath down to -0.2.
+//                  trembles: the tongue's tip only with tiltX above 0 (in full from +0.3), the breath up to +0.2.
 // Breathing itself is automatic: steady in and out, with the flow of the recording.
 import { HARP, REEDS } from './jawharp-data.js';
 export { HARP, REEDS };
@@ -101,7 +101,6 @@ export const lipsOf = (tiltY, upside = false) => {
  * (under 0.15 of the full swing) does nothing.
  */
 export const tipOf = (sway) => Math.min(1, Math.max(0, (Math.abs(sway) - 0.15) / 0.85));
-/** Breath strength from the left/right tilt: 0 (left) … 1 (level) … 2.5 (right). */
 /**
  * The tilt also picks what the phone's shaking does. The tip of the tongue answers the jolts only with the
  * phone tilted to the right (plus), the more the further: nothing at level, in full from +TIP_FULL on (owner,
@@ -112,6 +111,7 @@ export const tipOf = (sway) => Math.min(1, Math.max(0, (Math.abs(sway) - 0.15) /
 const TREMOR_BOTH = 0.2, TREMOR_FADE = 0.05, TIP_FULL = 0.3;
 export const tipShare = (tiltX) => Math.min(1, Math.max(0, tiltX / TIP_FULL));
 export const breathShare = (tiltX) => Math.min(1, Math.max(0, (TREMOR_BOTH + TREMOR_FADE - tiltX) / TREMOR_FADE));
+/** Breath strength from the left/right tilt: 0 (left) … 1 (level) … 2.5 (right). */
 export const breathOf = (tiltX) => Math.min(2.5, Math.max(0, 1 + 1.5 * tiltX));
 
 // ---- the cheeks (2026-11-28, owner: "with cheeks it sounds better"): what Chimera's vocal tract does that ours did not ----
@@ -264,6 +264,16 @@ const BLOW_MAX = 3, BLOW_LAG_S = 0.06, BLOW_ON_S = 0.05, BLOW_BACK_S = 0.4;
  */
 const BLOWN_IN = [8, 9], BLOWN_OUT = [10, 8], BLOWN_HUM_DB = -4;
 /**
+ * A blown harp of our own (`blown: 'both'`; owner, 2026-12-02: "for playing this fast it is natural to pluck both
+ * ways in turn; a reed that a breath within some range stops either way, and beyond it drives"): the breath's size
+ * matters, not its way. Under `free` normal breaths it rings as an unblown one; from there to `feedAt` it is stopped,
+ * the more the stronger, up to `dampDbS` dB/s by `free + dampRise` (a pluck then dies within its 16th at 146 bpm),
+ * and the breath does not lift its level (on the recorded blown harp braking with a breath in at most ~84 dB/s, and
+ * the breath itself lifted the level as much: no use for fast playing); from `feedAt` on the breath drives it, as a
+ * breath out feeds the recorded one from `feedFrom` normal breaths.
+ */
+const BOTH = { free: 0.15, dampRise: 0.5, dampDbS: 150, feedAt: 1.5, feedFrom: 0.8 };
+/**
  * A heavier reed wants less breath to keep going, a lighter one more: the breath that feeds or brakes a
  * blown harp counts as (C2 / its note)^BLOWN_NOTE of itself (F1: 1.36 times, G2: 0.74; C2 as recorded).
  * How long the reed rings by itself matters too, with no constant for it: a reed that dies sooner needs
@@ -392,7 +402,7 @@ export const pluckOf = (shake) => 1 + Math.min(1, 2.5 * Math.max(0, shake));
  *            at 1 : 1.995 : 2.99 of it (the octave and the fifth above it 8–9 dB under the note), in over 4–40 ms,
  *            the note itself dying at about 25 dB/s and the two above at 12–14, so a note changes colour as it
  *            rings. Nine notes of D Kurd (the page draws them as on the instrument and says which was touched:
- *            `hit`'s tune). A still touch is very quiet; the faster the finger slides as it lands, the louder,
+ *            `hit`'s tune). A strike sounds at once at a guess (PAN_GUESS, ~−22 dB); the faster the finger slides as it lands, the louder,
  *            without steps, over 30 dB (PAN_SLIDE); the phone's jolt at the strike adds up to 12 dB more. The
  *            strongest are squeezed (PAN_KNEE_DB) and their excess dies within a second, so a hard strike does not
  *            ring on and on and several do not clip (owner: too long, rattling). They ring over each other. Moving the phone smoothly (the breath pump's speed) holds the notes ringing,
@@ -459,8 +469,17 @@ const PAN_TUNNEL = { lines: [0.0431, 0.0533, 0.0617, 0.0709, 0.0791, 0.0887, 0.0
 const PAN_GU = { hz: 343 / (2 * Math.PI) * Math.sqrt(Math.PI * 0.06 ** 2 / (0.028 * 1.7 * 0.06)), q: 12, gain: 16 };
 const PAN_INSIDE = { s: [2 * 0.24 / 343, 2 * 0.52 / 343], back: 0.5, mix: 0.15 };
 const PAN_ON_S = 0.006, PAN_ON_DB = 24, PAN_DB = -8, PAN_SLEEP_DB_S = 10;
-/** A still touch, dB under a full strike; what the slide adds, from SLOW px/ms (nothing) to FAST (all of it); what the jolt adds; the most. */
-const PAN_TAP_DB = -30, PAN_SLIDE = { db: 30, slow: 0.08, fast: 2.5 }, PAN_JOLT_DB = 12, PAN_MOST_DB = 6;
+/** The slowest slide, dB under a full strike; what the slide adds, from SLOW px/ms (nothing) to FAST (all of it); what the jolt adds; the most. */
+export const PAN_TAP_DB = -30, PAN_SLIDE = { db: 30, slow: 0.08, fast: 2.5 }, PAN_JOLT_DB = 12, PAN_MOST_DB = 6;
+/**
+ * A strike whose slide is not known yet sounds at PAN_GUESS (px/ms, ~−22 dB: between the slowest slide and a
+ * middling one), and the slide, when its word comes (16–120 ms on), moves it up or down, gliding (owner,
+ * 2026-12-02: the pan sounded noticeably after the strike, not as the jaw harp: it began at the still touch's −30 dB
+ * and grew only with the slide). A finger that does not slide stays there. 0.45 (−15 dB) until later that day: a
+ * quiet touch then came out middling and fell off sharply with a click (owner); now half way to the still touch
+ * (0.2 px/ms, ~−22 dB), and the slide's word glides in over PAN_GLIDE_S [louder, quieter] s, not GLIDE_S (0.015).
+ */
+const PAN_GUESS = 0.2, PAN_GLIDE_S = [0.03, 0.06];
 /** The moving phone: full at this many normal breaths of the pump; it holds the ring (decay × 1 − HOLD), lifts the upper partials and makes them waver. */
 // Strong strikes are squeezed: above PAN_KNEE_DB each 2 dB of strike gives 1 (the top lands at −3 dB, not +6),
 // and what a note has above that knee dies at PAN_CALM_S, so a hard strike blooms and settles instead of ringing long
@@ -583,7 +602,9 @@ export class JawHarp {
      * `false` nothing (the breath in leaves it ringing as it was); `'out'` the other way round: the breath
      * out brakes it and the breath in feeds it.
      */
-    this.brake = brake;
+    this.brake = blown === 'both' ? 'both' : brake;
+    /** A 'both' harp held quiet by the breath now, 0 … 1: its breath does not lift the level. */
+    this.held = 0;
     this.blowGain = shy ? SHY_FREE / Math.min(SHY_MOST, SHY_G1 * Math.pow(f0 / SHY_G1_HZ, SHY_NOTE)) : Math.pow(BLOWN_REF_HZ / f0, BLOWN_NOTE);
     /** The steady breath through the mouth in the last block, in normal breaths: + in, − out. */
     this.blow = 0;
@@ -792,7 +813,8 @@ export class JawHarp {
     } else if (this.fx === 'pan') {
       const { ring, age } = this, P = PAN_P, N = PAN_PART.length;
       // how hard: the slide's speed on a log scale, and the phone's jolt (which may still be growing: LATE_S)
-      const slide = this.slid > 0 ? Math.min(1, Math.max(0, Math.log(this.slid / PAN_SLIDE.slow) / Math.log(PAN_SLIDE.fast / PAN_SLIDE.slow))) : 0;
+      const slid = this.slid > 0 ? this.slid : PAN_GUESS;
+      const slide = Math.min(1, Math.max(0, Math.log(slid / PAN_SLIDE.slow) / Math.log(PAN_SLIDE.fast / PAN_SLIDE.slow)));
       const jolt = PAN_JOLT_DB * Math.max(0, Math.min(2, this.strength) - 1);
       const raw = Math.min(PAN_MOST_DB, PAN_TAP_DB + PAN_SLIDE.db * slide + jolt);
       const hard = raw > PAN_KNEE_DB ? PAN_KNEE_DB + (raw - PAN_KNEE_DB) / PAN_KNEE_RATIO : raw;
@@ -809,12 +831,12 @@ export class JawHarp {
           if (to > ring[k] + 6) age[k] = 0; // a note still ringing as loud is not struck in again from nothing
           if (to > ring[k]) ring[k] = to;
         }
-      } else if (this.since < DIR_S && hard > this.struck) { // the slide, learnt a moment later
+      } else if (this.since < DIR_S && hard !== this.struck) { // the slide, learnt a moment later: louder or quieter
         this.owed += hard - this.struck; this.struck = hard;
         if (this.since < PAN_CLAP.late) this.clap(raw, false);
       }
-      if (this.owed > 0.01) {
-        const step = this.owed * (1 - Math.exp(-dt / GLIDE_S));
+      if (Math.abs(this.owed) > 0.01) {
+        const step = this.owed * (1 - Math.exp(-dt / PAN_GLIDE_S[this.owed > 0 ? 0 : 1]));
         for (let p = 0; p < N; p++) ring[this.note * P + p] += step * (p ? 1.2 : 1);
         this.owed -= step;
       }
@@ -916,9 +938,6 @@ export class JawHarp {
    * if given, its strength (as `hit`'s vel). Taken only within DIR_S of the pluck; a strength changes the hard
    * pluck's extra the way `hit` would have set it (the click has already sounded and keeps its loudness).
    */
-  /** A handpan's slide for the strike about to come (a take knows it with its hit). */
-  slideFirst(speed) { this.slid = speed; this.slidEarly = true; }
-
   pluckShape(dir, strength, speed = 0, jolt = 0) {
     if (this.fx === 'pan') { // the slide's speed, px/ms; it may come before its strike has reached us
       if (speed > 0) { this.slid = speed; this.slidEarly = !this.pending && this.since >= DIR_S; }
@@ -940,6 +959,8 @@ export class JawHarp {
     }
   }
   pluckDir(dir) { this.pluckShape(dir, 0); }
+  /** A handpan's slide for the strike about to come (a take knows it with its hit). */
+  slideFirst(speed) { this.slid = speed; this.slidEarly = true; }
 
   render(l, r, n, c, gain) {
     if (!this.pending && this.level < SILENT_DB && this.grainPos < 0 && !(this.tail > 0)) {
@@ -973,9 +994,15 @@ export class JawHarp {
       let rate = this.h.freeDecayDbS;
       if (this.blown) {
         const r = Math.abs(this.blow) * this.blowGain;
-        const feeds = this.brake === 'out' ? this.blow > 0 : this.blow <= 0;
-        if (feeds) rate -= BLOWN_OUT[0] * r + BLOWN_OUT[1] * r * r;
-        else if (this.brake) rate += BLOWN_IN[0] * r + BLOWN_IN[1] * r * r;
+        if (this.brake === 'both') { // either way: stopped within a range of breath, driven beyond it
+          this.held = r > BOTH.free && r < BOTH.feedAt ? Math.min(1, (r - BOTH.free) / BOTH.dampRise) : 0;
+          if (r >= BOTH.feedAt) { const q = r - BOTH.feedAt + BOTH.feedFrom; rate -= BLOWN_OUT[0] * q + BLOWN_OUT[1] * q * q; }
+          else rate += BOTH.dampDbS * this.held;
+        } else {
+          const feeds = this.brake === 'out' ? this.blow > 0 : this.blow <= 0;
+          if (feeds) rate -= BLOWN_OUT[0] * r + BLOWN_OUT[1] * r * r;
+          else if (this.brake) rate += BLOWN_IN[0] * r + BLOWN_IN[1] * r * r;
+        }
         if (rate < 0 && this.level >= this.h.pluckDb + BLOWN_HUM_DB) rate = 0; // the hum has its size
       }
       if (this.fx === 'pan') rate = PAN_SLEEP_DB_S * (1 - this.swell); // the notes die by themselves: this only says when to stop computing
@@ -1044,7 +1071,7 @@ export class JawHarp {
     const oral = this.oralFlow = flow * this.passage;
     const steady = Math.abs(oral) - puff * this.passage; // the breath without the puff: the puff is added after the ceiling
     this.blow = Math.sign(oral) * Math.max(0, steady) / FLOW_LPS;
-    const boost = softClip(this.h.breathDbPerLps * Math.max(0, steady), this.h.breathKneeDb, this.h.breathMaxDb);
+    const boost = (1 - this.held) * softClip(this.h.breathDbPerLps * Math.max(0, steady), this.h.breathKneeDb, this.h.breathMaxDb);
     const L0 = softClip(this.level + boost, this.h.levelKneeDb, this.h.levelMaxDb);
     /** How wide the reed swings, 0 … 1 (1 = as wide as its frame lets it): the screen draws it. */
     this.swing = Math.sqrt(Math.exp((L0 - this.h.levelMaxDb) * DB));
@@ -1254,20 +1281,15 @@ export const SABER = {
   /** Left still this long the blade goes out by itself, s, and retracts in retractS. */
   offAfterS: 30, retractS: 0.6,
   /**
-   * Moves (owner, 2026-11-27: a lunge — the pitch rises a while and falls back; a stab — higher and back quicker;
-   * a salute — a tune), told apart on the owner's recorded gestures (tools/takes/gestures-owner-20261127.json):
-   * a burst of acceleration (over moveOn, 15 m/s²; peak at least movePeak) that is over within moveMaxS and was no
-   * clash — waving keeps the phone accelerating 0.58–1.17 s, lunges and stabs 0.03–0.4 s. Of those, a stab is
-   * a push with little turning: its acceleration (×100 m/s²) at least stabRatio times its turning (×900 °/s; with the
-   * 0.15 s before the burst) and at
-   * least stabPeak (recorded: 65–82 m/s² at 270–600 °/s); a lunge turns more, lungeTurn (400–1000 °/s).
-   * Heard when the burst ends, 0.03–0.4 s into the move.
+   * The pitch follows the phone pushed towards its top (owner, 2026-12-02: the stab as a gesture got in the way of
+   * playing it as an instrument; the pitch should rise with the acceleration along its length): c.thrust over
+   * thrustFrom (5 m/s²) bends it up, thrustSemis at thrustFull (40 m/s²) and above, followed up in thrustUpS and back
+   * in thrustDownS. Only towards the top: a swing pulls the phone towards the hand. In the owner's takes
+   * (2026-11-27) waving reached +4 m/s² that way (−105 the other), strikes +20, lunges +32, stabs +43. It replaces the
+   * lunge and the stab, moves told apart only when their burst was over (0.03–0.4 s late). An octave at first: half
+   * as much the same day (owner: it spoilt the sound), and its lift 3 dB lower.
    */
-  moveOn: 0.15, movePeak: 0.3, moveMaxS: 0.45, moveLookS: 0.15, stabPeak: 0.5, stabRatio: 0.9, lungeTurn: [0.44, 1.15],
-  /** After a lunge or a stab, bursts within this are its way back (each recorded lunge made two or three). */
-  moveCoolS: 0.8,
-  /** The pitch's rise, semitones, how fast it gets there and how fast it falls back, s. */
-  lunge: [5, 0.12, 0.25], stab: [9, 0.05, 0.09],
+  thrustFrom: 0.05, thrustFull: 0.4, thrustSemis: 6, thrustUpS: 0.01, thrustDownS: 0.08,
   /**
    * A salute, only with the blade lit: raised (turning at least saluteFrom within saluteAfterS) to stand with its top
    * up towards the head (c.up at least saluteUp, within ~28° of upright: the recorded salute held +0.95…1.0; looking at
@@ -1278,9 +1300,9 @@ export const SABER = {
    * still (turning under saluteStill) for saluteHoldS; again only once it has been lowered (c.up under saluteDown).
    */
   saluteFrom: 0.25, saluteAfterS: 2, saluteUp: 0.88, saluteLean: 0.3, saluteStill: 0.12, saluteHoldS: 0.5, saluteDown: 0.5,
-  /** The salute's tune (our own fanfare, on the blade's note): [semitones over it, seconds] … and the glide between notes, s. */
   /** After a move the hum falls back to the idle this fast, dB/s. */
   liftFallDbS: 12,
+  /** The salute's tune (our own fanfare, on the blade's note): [semitones over it, seconds] … and the glide between notes, s. */
   tune: [[0, 0.18], [7, 0.18], [12, 0.36], [11, 0.14], [12, 0.14], [16, 0.3], [19, 0.9]], tuneGlideS: 0.03, tuneDb: -6,
 };
 
@@ -1316,9 +1338,9 @@ export class Saber {
     this.pending = false; this.vel = 1;
     this.sw = 0; this.turn = 0; this.finger = 0; this.lastT = 0; this.lastB = 0; this.wasHeld = false;
     this.fast = 0; this.recent = null; this.at = 0; this.acc = 0; this.stopAcc = 0; this.sinceDown = 1e9; this.sinceDrawTurn = 1e9; this.downFor = 0; this.pocketed = 0; this.cool = 0; this.prevSw = 0; this.dop = 0;
-    this.burst = -1; this.burstAcc = 0; this.burstTurn = 0; this.burstClash = false; this.turns = null;
+    this.thrust = 0;
     this.move = null; this.moveAge = 0; this.moves = 0; this.lastMove = 0; this.bend = 0;
-    this.sinceTurn = 1e9; this.upright = 0; this.armed = true; this.mat = 0; this.moveCool = 0; this.lift = -200;
+    this.sinceTurn = 1e9; this.upright = 0; this.armed = true; this.lift = -200;
     this.angle = 0; this.wah = 0;
     this.clashAge = 1e9; this.clashLen = 0; this.clashPow = 0; this.clashes = 0;
     this.whistle = SABER.whistles.map(() => ({ ph: 0, f: 0 }));
@@ -1329,7 +1351,7 @@ export class Saber {
     // what the worklet and the screen read off a jaw harp
     this.flow = 0; this.oralFlow = 0; this.swing = 0; this.strength = 1; this.blow = 0; this.breath = 0;
     this.tonguePos = 0.5; this.tongueH = 0.5; this.tip = 0;
-    /** For the screen: [lit 0/1, hum dB, swing 0 … 1.5, clash 0 … 1, note Hz, colour 0 … 1, blade out 0 … 1, clashes so far, acceleration now, at the last quick stop (1 = app.js ACC_FULL), moves so far, the last move (1 lunge, 2 stab, 3 salute), where the top points (c.up)]. */
+    /** For the screen: [lit 0/1, hum dB, swing 0 … 1.5, clash 0 … 1, note Hz, colour 0 … 1, blade out 0 … 1, clashes so far, acceleration now, at the last quick stop (1 = app.js ACC_FULL), moves so far, the last move (3 salute; 1 and 2 were the lunge and the stab), where the top points (c.up)]. */
     this.saberNow = [0, -99, 0, 0, f0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
 
@@ -1346,27 +1368,9 @@ export class Saber {
   /** One band-pass step (Chamberlin state-variable filter), `f` = 2 sin(π fc / sr), `q` = 1/Q. */
   static bp(s, x, f, q) { const hi = x - s.low - q * s.band; s.band += f * hi; s.low += f * s.band; return s.band; }
 
-  /**
-   * The moves (SABER.moveOn …): a short burst of acceleration is a stab or a lunge; standing up still after a move, a
-   * salute. Sets this.move; true when one began in this block.
-   */
+  /** The salute: standing up still after a turn (SABER.salute…). Sets this.move; true when one began in this block. */
   gesture(c, dt) {
-    const S = SABER, was = this.moves;
-    if (!this.turns) this.turns = new Float32Array(Math.ceil(S.moveLookS / dt) + 1);
-    const turns = this.turns, a = c.acc || 0, spinNow = c.spin || 0;
-    turns[this.mat++ % turns.length] = spinNow;
-    this.moveCool -= dt;
-    if (a >= S.moveOn) {
-      if (this.burst < 0) { this.burst = 0; this.burstAcc = 0; this.burstClash = false; this.burstTurn = 0; for (const v of turns) this.burstTurn = Math.max(this.burstTurn, v); }
-      this.burst += dt; this.burstAcc = Math.max(this.burstAcc, a); this.burstTurn = Math.max(this.burstTurn, spinNow);
-    } else if (this.burst >= 0) {
-      if (!this.burstClash && this.burst <= S.moveMaxS && this.burstAcc >= S.movePeak && this.moveCool <= 0) {
-        const kind = this.burstAcc >= S.stabPeak && this.burstAcc >= S.stabRatio * this.burstTurn ? 'stab'
-          : this.burstTurn >= S.lungeTurn[0] && this.burstTurn <= S.lungeTurn[1] ? 'lunge' : null;
-        if (kind && this.on && this.move !== 'tune') { this.move = kind; this.moveAge = 0; this.moves++; this.lastMove = kind === 'stab' ? 2 : 1; this.moveCool = S.moveCoolS; }
-      }
-      this.burst = -1;
-    }
+    const S = SABER, was = this.moves, spinNow = c.spin || 0;
     this.sinceTurn = spinNow >= S.saluteFrom ? 0 : this.sinceTurn + dt;
     const up = c.up || 0;
     if (up < S.saluteDown) this.armed = true;
@@ -1404,7 +1408,9 @@ export class Saber {
     }
     if (this.retract < 0 && this.downFor >= S.pocketS && c.active !== false) { this.retract = 0; this.pocketed++; } // put into a pocket
     this.age += dt; this.time += dt;
-    this.f0 += (this.aimF0 - this.f0) * (1 - Math.exp(-dt / 0.06));
+    this.f0 += (this.aimF0 - this.f0) * (1 - Math.exp(-dt / 0.015));   // a new note: 0.06 until 2026-12-02, it came late (owner)
+    const thrustTo = S.thrustSemis * Math.min(1, Math.max(0, ((c.thrust || 0) - S.thrustFrom) / (S.thrustFull - S.thrustFrom)));
+    this.thrust += (thrustTo - this.thrust) * (1 - Math.exp(-dt / (thrustTo > this.thrust ? S.thrustUpS : S.thrustDownS)));
 
     // the swing: the phone's turning, or a finger dragged (a lifted finger fades out slowly: lifting is no clash)
     const fv = c.held && this.wasHeld ? Math.hypot(c.tension - this.lastT, c.bend - this.lastB) / dt / S.fingerFull : 0;
@@ -1436,7 +1442,7 @@ export class Saber {
       if (this.cool <= 0 && (this.finger > this.turn || this.acc >= S.clashAcc)) {
         this.clashPow = Math.min(1, 0.4 + 0.3 * (peak - S.clashFrom) + 0.3 * Math.max(0, this.acc - S.clashAcc));
         this.clashLen = S.clashS[0] + (S.clashS[1] - S.clashS[0]) * this.clashPow;
-        this.clashAge = 0; this.cool = S.clashCoolS; this.clashes++; this.burstClash = true;
+        this.clashAge = 0; this.cool = S.clashCoolS; this.clashes++;
         this.whistle.forEach((w, i) => { w.f = S.whistles[i] * (0.85 + 0.3 * this.rand()); });
       }
       recent.fill(0);
@@ -1459,13 +1465,10 @@ export class Saber {
           this.bend += (S.tune[i][0] - this.bend) * (1 - Math.exp(-dt / S.tuneGlideS));
           lift = S.tuneDb + (i === S.tune.length - 1 ? -12 * Math.pow((t - at) / S.tune[i][1], 2) : 0);
         }
-      } else {
-        const [semis, rise, fall] = S[this.move];
-        this.bend = semis * (t < rise ? t / rise : Math.exp(-(t - rise) / fall));
-        lift = S.tuneDb - 6 + 6 * this.bend / semis; // heard over the idle hum, as loud as its rise
-        if (t > rise + 6 * fall) { this.move = null; this.bend = 0; }
       }
     } else this.bend *= Math.exp(-dt / 0.05);
+    // a push is heard over the idle hum, as loud as it bends (as the stab's rise was)
+    if (this.thrust > 0.05) lift = Math.max(lift, S.tuneDb - 9 + 6 * this.thrust / S.thrustSemis);
     // the lift falls back slowly: dropped at once at a move's end, the hum fell a step into near silence (owner, 2026-11-27)
     this.lift = lift >= this.lift ? lift : Math.max(lift, this.lift - S.liftFallDbS * dt);
 
@@ -1487,7 +1490,7 @@ export class Saber {
     const moving = S.idleDb + (S.swingTopDb - S.idleDb) * Math.pow(Math.min(1, sw), 0.8);
     const L = this.L = 10 * Math.log10(Math.pow(10, lit / 10) + Math.pow(10, moving / 10) + Math.pow(10, this.lift / 10) + 10 * clash) + fade;   // a clash: the hum flares too (in the films the low part is most of it)
     this.level = L; this.swing = Math.min(1, sw);
-    const ratio = sweep * (1 + this.dop - 0.03 * Math.min(1, sw)) * Math.pow(2, this.bend / 12);
+    const ratio = sweep * (1 + this.dop - 0.03 * Math.min(1, sw)) * Math.pow(2, (this.bend + this.thrust) / 12);
 
     const { amp, target, phase, bufL, bufR, colA, colB, K, mult, lg, rg, voice } = this;
     const f0 = this.f0 * ratio, inc0 = f0 * TABLE / sr, wah = this.wah, g = this.norm * Math.exp(L * DB);

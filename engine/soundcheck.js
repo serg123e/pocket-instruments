@@ -31,7 +31,7 @@ function render(modeId, setFrame) {
 function measure(m, tiltX, tiltY) {
   // the page's snare is at tune 0.5 of its 0.3–0.7 zone; 0.495 is the same spot in the app's 0.33–0.66
   const hits = { 0: 0.1, 60: 0.495, 120: 0.9 };
-  const freq = m.kind === Kind.BASS ? 55 : m.kind === Kind.LEAD ? 329.63 : 60;
+  const freq = m.kind === Kind.BASS ? 55 : m.kind === Kind.LEAD || m.kind === Kind.REED ? 329.63 : 60;
   return render(m.id, (f, b) => {
     f[Frame.GATE] = m.drums ? 0 : 1;
     f[Frame.TENSION] = m.harp ? 0.5 : m.tension(freq); // the jaw harp: tongue half-way, plucked like the drums
@@ -90,6 +90,7 @@ const PAGE = {
   JAW_HARP: [0.10728, 0.03109, 0.13796, 0.01858],
   JAW_HARP_A1: [0.10740, 0.03065, 0.13752, 0.01736],
   JAW_HARP_F1: [0.09688, 0.02744, 0.12924, 0.01590],
+  JAW_HARP_EB2: [0.03577, 0.01093, 0.14617, 0.01805],   // blown our way (BOTH): level, its own normal breath stops it; tilted right it drives
   JAW_HARP_E2: [0.10501, 0.03130, 0.14189, 0.01988],
   JAW_HARP_BLOWN: [0.12702, 0.03560, 0.16548, 0.02057],
   // the trial instruments (jawharp.js PURR_IN)
@@ -98,14 +99,21 @@ const PAGE = {
   HARP_ENDLESS: [0.13077, 0.03339, 0.12404, 0.01431],
   HARP_WHALE: [0.13825, 0.02615, 0.12605, 0.02275],
   HARP_BIRD: [0.10157, 0.01789, 0.14207, 0.03065],
-  HARP_PAN: [0.00438, 0.00025, 0.00459, 0.00024],
+  HARP_PAN: [0.01126, 0.00073, 0.01173, 0.00068],   // ×2.6 since 2026-12-02: a strike sounds half way before its slide is told
   HARP_SABER: [0.03537, 0.02621, 0.03537, 0.02621], // the saber (jawharp.js Saber): taps only, no swing here
+  HARMONIUM: [0.12143, 0.02256, 0.12143, 0.02256],   // harmonium.js: no tilt change, so its bellows keep the air themselves
+  HARP_WHIP: [0.00020, 0.00011, 0.00020, 0.00011], // whip.js: a finger held still (the lash swinging down as the hand comes to it), no stroke
+  HARP_STRINGS: [0.00592, 0.00024, 0.00592, 0.00024], // strings.js: the frame's hit plucks a string, nothing else moves it
+  BREAK_DRUMS: [0.11891, 0.02595, 0.11886, 0.02688], // the 808 with a short, quickly falling kick (KitBreak)
+  HARP_DIDJ: [0.05083, 0.00216, 0.11862, 0.02512], // didj.js: a held finger blows; the second has the lips at 0.9: the toot // didj.js: a held finger blows; the second has the lips at 0.9: the toot // didj.js: a held finger blows; the second has the lips at 0.9: the toot // didj.js: a held finger blows; the second has the lips at 0.9: the toot
+  HARP_DIDJ_EB: [0.06424, 0.00661, 0.14228, 0.02654],
 };
 // free rms, free brightness, held rms, held brightness
 const SHAKER = {
   DRUMS: [0.0482, 0.07284, 0.0451, 0.07150],
   HARD_DRUMS: [0.0668, 0.10298, 0.0610, 0.09977],
   LOFI_DRUMS: [0.0337, 0.02485, 0.0305, 0.02337],
+  BREAK_DRUMS: [0.04823, 0.07284, 0.04508, 0.07150],
 };
 /** Jumps in engineJumps() as Node computes them. */
 const ENGINE_JUMPS = 0;

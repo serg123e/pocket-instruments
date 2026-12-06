@@ -1,21 +1,15 @@
 # Pocket instruments — see CLAUDE.md
-REZINA ?= $(HOME)/dev/rezina
+ENGINE ?= $(HOME)/dev/pocket-engine
 V34HEAD ?= $(HOME)/dev/v34head
 
-.PHONY: sync sync-rezina sync-v34head test serve
+.PHONY: sync engine sync-v34head test serve
 
-sync: sync-rezina sync-v34head
+sync: engine sync-v34head
 
-# Rezina's web engine (committed files only) → engine/rezina/ (written over); the reeds' data marked CC BY 4.0
-sync-rezina:
-	mkdir -p engine/rezina
-	git -C $(REZINA) archive HEAD web/app.js web/synth.js web/jawharp.js web/jawharp-data.js web/worklet.js \
-	  web/quantize.js web/sessions.js web/soundcheck.js | tar -x --strip-components=1 -C engine/rezina
-	{ echo '// CC BY 4.0 — Sound: Pocket instruments by 123automate (see LICENSE-sounds). Generated in Rezina, do not edit.'; \
-	  cat engine/rezina/jawharp-data.js; } > engine/rezina/jawharp-data.tmp
-	mv engine/rezina/jawharp-data.tmp engine/rezina/jawharp-data.js
-	git -C $(REZINA) rev-parse --short HEAD > engine/rezina/VERSION
-	@echo "engine/rezina = Rezina $$(cat engine/rezina/VERSION)"
+# The instruments' sound and the screen of one instrument: a copy of ~/dev/pocket-engine (its last commit, the whole
+# folder, replaced) → engine/. This repo is public: commit the copy on a Saturday or Sunday only (~/dev/CLAUDE.md).
+engine:
+	$(ENGINE)/bin/export engine
 
 # v34head as it is (committed files) → instruments/v34head/ (written over), plus the clip button
 sync-v34head:
